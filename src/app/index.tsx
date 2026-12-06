@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { FlatList, Pressable, Text, View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import InstallButton from '@/components/InstallButton';
+import SettingsPanel from '@/components/SettingsPanel';
 import { games } from '@/games/registry';
 import { useProgress } from '@/lib/progress/progress';
 import { useWallet } from '@/lib/wallet';
@@ -12,6 +14,7 @@ export default function Hub() {
   const { coins } = useWallet();
   const { view } = useProgress();
   const badge = view.loaded ? view.claimable : 0;
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -21,14 +24,19 @@ export default function Hub() {
         <View style={styles.wallet}>
           <Text style={styles.walletText}>🪙 {fmt(coins)}</Text>
         </View>
-        <Pressable style={styles.questBtn} onPress={() => router.push('/quests')}>
-          <Text style={styles.questText}>🎯 Görevler</Text>
-          {badge > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
-            </View>
-          )}
-        </Pressable>
+        <View style={styles.rightGroup}>
+          <Pressable style={styles.settingsBtn} onPress={() => setSettingsOpen(true)} accessibilityLabel="Ayarlar">
+            <Text style={styles.settingsText}>⚙️</Text>
+          </Pressable>
+          <Pressable style={styles.questBtn} onPress={() => router.push('/quests')}>
+            <Text style={styles.questText}>🎯 Görevler</Text>
+            {badge > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{badge}</Text>
+              </View>
+            )}
+          </Pressable>
+        </View>
       </View>
 
       <InstallButton />
@@ -49,6 +57,7 @@ export default function Hub() {
           </Pressable>
         )}
       />
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </SafeAreaView>
   );
 }
@@ -57,6 +66,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#111', padding: 20 },
   title: { color: '#fff', fontSize: 30, fontWeight: '700', marginBottom: 14 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 },
+  rightGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  settingsBtn: { backgroundColor: '#2a2a2a', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
+  settingsText: { fontSize: 16 },
   wallet: { backgroundColor: '#232a3b', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   walletText: { color: '#facc15', fontSize: 16, fontWeight: '800' },
   questBtn: {

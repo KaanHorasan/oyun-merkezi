@@ -4,6 +4,7 @@ import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
 import { haptic, playSound, rewindMusic, setMusic, setMusicVolume } from '@/lib/feedback';
+import { useBuiltInMusicAllowed } from '@/lib/musicLibrary';
 import type { HapticKind, SoundName } from '@/lib/feedback';
 import { record } from '@/lib/progress/progress';
 import { useSettings } from '@/lib/settings';
@@ -246,7 +247,9 @@ export default function TetrisScreen({ onExit }: GameProps) {
 
   // Müzik: oyun çalışırken ve ayar açıkken çalar; duraklatınca, oyun bitince ve ekrandan çıkınca durur.
   // Ayarlar açıkken (oyun duraklamışken) de çalar ki ses düzeyini ayarlarken duyulsun.
-  const musicOn = settings.music && (running || settingsOpen);
+  // Kullanıcı kendi müziğini seçtiyse (BackgroundMusicHost çalıyor) Tetris'in kendi melodisi susar.
+  const builtInMusicAllowed = useBuiltInMusicAllowed();
+  const musicOn = settings.music && builtInMusicAllowed && (running || settingsOpen);
   const { musicVolume } = settings;
   useEffect(() => {
     setMusicVolume('tetris', musicVolume);

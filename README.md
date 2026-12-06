@@ -43,6 +43,23 @@ Bundan sonra her `git push` siteyi otomatik günceller.
 
 (Özel alan adı veya `kullanici.github.io` adlı özel bir repo kullanırsan `baseUrl` satırını sil.)
 
+## Kendi arka plan müziğini ekle
+
+Ana ekranda ⚙️ **Ayarlar** (oyunların içindeki Ayarlar'da da aynısı var) → **Arka plan müziği** → **＋ Müzik ekle**.
+Telefondan ya da bilgisayardan bir müzik dosyası seç (mp3, m4a, wav önerilir; en fazla 50 MB, en fazla 12 müzik).
+
+- Eklenen müzik hemen çalar ve **ana ekranda + tüm oyunlarda** kesintisiz sürer. Listeden başka müziğe geçebilir ya da
+  **Oyunun kendi müziği**'ni seçerek eski haline dönebilirsin (Tetris'te klasik melodi, diğer yerlerde sessiz).
+- Ses düzeyi ve aç/kapa, Ayarlar'daki **Müzik** anahtarı ve çubuğundan yapılır.
+- Dosya yalnızca o cihazda saklanır (telefonda uygulama klasörü, web'de tarayıcının IndexedDB'si), hiçbir yere yüklenmez.
+  Web'de tarayıcı verisi silinirse müzik de gider; telefonda uygulama silinirse gider.
+- Silmek için müziğin yanındaki ✕'e iki kez dokun.
+- Kodu: `src/lib/musicLibrary*.ts` (liste), `src/lib/musicFiles.ts` (telefon) / `musicFiles.web.ts` (web),
+  `src/lib/backgroundMusic.ts` (çalar), `src/components/MusicPicker.tsx` (ayar bölümü). Mantık testi:
+  `npx tsx src/lib/musicLibraryCore.test.ts`.
+
+Yeni paketler eklendi (`expo-document-picker`, `expo-file-system`): güncelledikten sonra bir kez `npm install` çalıştır.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.

@@ -1,4 +1,5 @@
-import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import MusicPicker from '@/components/MusicPicker';
 import VolumeSlider from '@/components/VolumeSlider';
 import { playSound } from '@/lib/feedback';
 import { useSettings } from '@/lib/settings';
@@ -40,6 +41,7 @@ export default function SettingsPanel({ onClose, ghost = false, buttons = false,
     <View style={styles.backdrop}>
       <View style={styles.card}>
         <Text style={styles.title}>Ayarlar</Text>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Row label="Ses efektleri" value={settings.sound} onChange={(v) => update({ sound: v })} />
         <VolumeSlider
           value={settings.sfxVolume}
@@ -53,6 +55,7 @@ export default function SettingsPanel({ onClose, ghost = false, buttons = false,
           disabled={!settings.music}
           onChange={(v) => update({ musicVolume: v })}
         />
+        <MusicPicker />
         <Row
           label="Titreşim"
           hint={Platform.OS === 'web' ? 'Web’de yalnızca Android Chrome’da çalışır' : undefined}
@@ -103,6 +106,7 @@ export default function SettingsPanel({ onClose, ghost = false, buttons = false,
             />
           </>
         )}
+        </ScrollView>
         <Pressable style={styles.close} onPress={onClose}>
           <Text style={styles.closeText}>Kapat</Text>
         </Pressable>
@@ -124,7 +128,9 @@ const styles = StyleSheet.create({
     padding: 24,
     zIndex: 10,
   },
-  card: { width: '100%', maxWidth: 380, backgroundColor: '#1e1e1e', borderRadius: 16, padding: 20, gap: 14 },
+  card: { width: '100%', maxWidth: 380, maxHeight: '100%', backgroundColor: '#1e1e1e', borderRadius: 16, padding: 20, gap: 14 },
+  scroll: { flexShrink: 1 },
+  scrollContent: { gap: 14 },
   title: { color: '#fff', fontSize: 22, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   label: { color: '#fff', fontSize: 16 },
