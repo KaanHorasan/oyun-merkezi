@@ -41,6 +41,8 @@ const KEY = 'settings:v1';
 
 let current: Settings = DEFAULTS;
 let loaded = false;
+/** Kayıtlı ayarlar depodan gerçekten okundu mu (loaded, okuma başlar başlamaz true olur) */
+let ready = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 
@@ -53,16 +55,21 @@ async function ensureLoaded() {
   loaded = true;
   const saved = await loadJSON<Partial<Settings>>(KEY, {});
   current = { ...DEFAULTS, ...saved };
+  ready = true;
   emit();
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
 }
 
 /** Tüm oyunların paylaştığı ayarlar. */
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   const settings = useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
+    subscribe,
     () => current,
     () => DEFAULTS,
   );
@@ -80,4 +87,17 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   }, []);
 
   return [settings, update];
+}
+
+/** Kayıtlı ayarlar depodan okundu mu? Okunmadan ayara bağlı bir şeye (ör. müziği başlatmaya) karar verilmesin. */
+export function useSettingsReady(): boolean {
+  const isReady = useSyncExternalStore(
+    subscribe,
+    () => ready,
+    () => false,
+  );
+  useEffect(() => {
+    ensureLoaded();
+  }, []);
+  return isReady;
 }
