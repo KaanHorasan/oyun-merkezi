@@ -10,6 +10,8 @@ export type Settings = {
   musicVolume: number;
   vibration: boolean;
   ghost: boolean;
+  /** Tetris: satır silince parlama, parçacık, konfeti, ekran sallanması ve yazılar */
+  effects: boolean;
   showButtons: boolean;
   /** Satranç: seçili taşın yasal karelerini noktalarla göster */
   chessHints: boolean;
@@ -30,6 +32,7 @@ const DEFAULTS: Settings = {
   musicVolume: 0.35,
   vibration: true,
   ghost: true,
+  effects: true,
   showButtons: true,
   chessHints: true,
   chessAutoFlip: false,

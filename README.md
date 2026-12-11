@@ -60,6 +60,20 @@ Telefondan ya da bilgisayardan bir müzik dosyası seç (mp3, m4a, wav önerilir
 
 Yeni paketler eklendi (`expo-document-picker`, `expo-file-system`): güncelledikten sonra bir kez `npm install` çalıştır.
 
+## Tetris efektleri
+
+Satır silince oyun artık daha canlı (Ayarlar'daki **Görsel efektler** anahtarıyla kapatılabilir; cihaz "hareketi azalt" modundaysa kendiliğinden kapanır):
+
+- **Satır silme:** silinen satırlar beyaz parlar, kendi renkleriyle görünür ve çöker; renkli kıvılcımlar saçılır.
+- **Ekran sallanması:** satır sayısıyla artar; hızlı düşürmede (boşluk / aşağı fırlatma) hafif bir vuruş hissi verir.
+- **Yazılar:** Çift!, Üçlü!, Tetris!, **Kombo ×N** (üst üste satır silen hamleler), **Arka arkaya Tetris!** ve seviye atlayınca Seviye N!.
+- **Konfeti:** 4 satırı birden silince tahtaya renkli konfeti yağar.
+- **Yeni sesler** (Ses efektleri anahtarına bağlı): hızlı düşürme vuruşu, 3 kademeli kombo sesi, arka arkaya Tetris sesi.
+  Sesler `python3 tools/make-sfx.py` ile kodla üretilir (numpy gerekir); istersen betikteki notaları değiştirip yeniden üretebilirsin.
+- Puanlama değişmedi; combo ve arka arkaya Tetris şimdilik yalnızca görsel/sesli geri bildirim verir.
+- Kodu: `src/games/tetris/effects.ts` (hangi olayda ne kadar efekt), `TetrisEffects.tsx` (çizim), `logic.ts` (combo bilgisi).
+  Testler: `npx tsx src/games/tetris/logic.test.ts` ve `npx tsx src/games/tetris/effects.test.ts`.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
@@ -10,6 +10,10 @@ import { record } from '@/lib/progress/progress';
 import { useSettings } from '@/lib/settings';
 import { loadJSON, saveJSON } from '@/lib/storage';
 import type { GameProps } from '../types';
+import { COLORS } from './colors';
+import { planEffects } from './effects';
+import { EffectsLayer, useReduceMotion, useShake } from './TetrisEffects';
+import type { FxBurst } from './TetrisEffects';
 import {
   COLS,
   PIECE_TYPES,
@@ -26,16 +30,6 @@ import {
   tick,
 } from './logic';
 import type { GameEventKind, GameState, PieceType } from './logic';
-
-const COLORS: Record<PieceType, string> = {
-  I: '#22d3ee',
-  O: '#facc15',
-  T: '#a855f7',
-  S: '#4ade80',
-  Z: '#f87171',
-  J: '#60a5fa',
-  L: '#fb923c',
-};
 
 const SIDE_WIDTH = 104;
 const TICK_MS = 40;
@@ -195,9 +189,13 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const [best, setBest] = useState(0);
   const [newRecord, setNewRecord] = useState(false);
   const [area, setArea] = useState({ w: 0, h: 0 });
+  const [burst, setBurst] = useState<FxBurst | null>(null);
 
   const pausedRef = useRef(false);
   const settingsRef = useRef(settings);
+  const levelRef = useRef(1);
+  const reduceMotionRef = useRef(false);
+  const sfxTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const musicWantedRef = useRef(false);
   const bestRef = useRef(0);
   const cellRef = useRef(24);
@@ -219,6 +217,22 @@ export default function TetrisScreen({ onExit }: GameProps) {
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  const shake = useShake();
+  const reduceMotion = useReduceMotion();
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
+  const currentLevel = game?.level ?? 1;
+  useEffect(() => {
+    levelRef.current = currentLevel;
+  }, [currentLevel]);
+  useEffect(
+    () => () => {
+      sfxTimers.current.forEach(clearTimeout);
+      sfxTimers.current = [];
+    },
+    [],
+  );
 
   const act = useCallback((fn: (s: GameState) => GameState) => {
     setGame((prev) => (!prev || prev.gameOver || pausedRef.current ? prev : fn(prev)));
@@ -268,9 +282,34 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const event = game?.event ?? null;
   useEffect(() => {
     if (!event) return;
-    const { sound, sfxVolume, vibration } = settingsRef.current;
-    if (sound) playSound(SOUND_FOR[event.kind], sfxVolume);
+    const { sound, sfxVolume, vibration, effects } = settingsRef.current;
+    const plan = planEffects(event, levelRef.current);
+
+    if (sound) {
+      // Sade bir hızlı düşürmede "kilit" sesi yerine ağır düşme vuruşu çalar (plan.sounds içinde)
+      if (!(event.hard && event.kind === 'lock')) playSound(SOUND_FOR[event.kind], sfxVolume);
+      for (const extra of plan.sounds) {
+        if (extra.delayMs <= 0) {
+          playSound(extra.name, sfxVolume);
+        } else {
+          const t = setTimeout(() => {
+            const cur = settingsRef.current;
+            if (cur.sound) playSound(extra.name, cur.sfxVolume);
+          }, extra.delayMs);
+          sfxTimers.current.push(t);
+        }
+      }
+    }
     if (vibration) haptic(HAPTIC_FOR[event.kind]);
+
+    // Görsel efektler: ayar açıkken ve cihaz "hareketi azalt" demiyorsa
+    if (effects && !reduceMotionRef.current) {
+      shake.trigger(plan.shake);
+      if (plan.flash || plan.callouts.length > 0) {
+        setBurst({ id: event.id, rows: event.rows, rowCells: event.rowCells, plan });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shake.trigger kararlıdır; yalnızca olay değişince çalışmalı
   }, [event]);
 
   // Rekor
@@ -435,11 +474,12 @@ export default function TetrisScreen({ onExit }: GameProps) {
       <View style={[styles.playWrap, webNoTouch]} onLayout={onAreaLayout} {...pan.panHandlers}>
         {lines && (
           <View style={styles.playArea}>
-            <View style={styles.boardFrame}>
+            <Animated.View style={[styles.boardFrame, shake.style]}>
               <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: '#141414' }}>
                 {lines.map((line, r) => (
                   <BoardRow key={r} line={line} cell={cell} />
                 ))}
+                <EffectsLayer burst={burst} cell={cell} />
 
                 {game?.gameOver && (
                   <View style={styles.overlay}>
@@ -460,7 +500,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
                   </View>
                 )}
               </View>
-            </View>
+            </Animated.View>
 
             <View style={styles.side}>
               <Text style={styles.label}>SKOR</Text>
@@ -500,7 +540,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
           : 'Kaydır: hareket · Dokun: döndür · Aşağı fırlat: düşür · Yukarı fırlat: tut'}
       </Text>
 
-      {settingsOpen && <SettingsPanel ghost buttons onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsPanel ghost effects buttons onClose={() => setSettingsOpen(false)} />}
     </SafeAreaView>
   );
 }

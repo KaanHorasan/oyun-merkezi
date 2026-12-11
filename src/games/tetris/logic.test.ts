@@ -225,4 +225,43 @@ function check(name: string, ok: boolean) {
   check('Zamanla kilitlenen parça da sayılır', v.pieces === 1);
 }
 
+// 16) Efektler için olay bilgisi: silinen satırlar, combo, arka arkaya Tetris, hızlı düşürme
+{
+  const fourRows = (s: GameState) => {
+    for (let r = ROWS - 4; r < ROWS; r++) s.board[r] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    return { ...s, current: { ...spawnPiece('I'), rot: 1, x: -2 }, next: 'O' as PieceType };
+  };
+
+  let a: GameState = newGame();
+  a = hardDrop(fourRows(a));
+  check('Olay: silinen satırların konumu yukarıdan aşağıya', JSON.stringify(a.event?.rows) === JSON.stringify([ROWS - 4, ROWS - 3, ROWS - 2, ROWS - 1]));
+  check('Olay: silinen satırların hücreleri (renk için) gelir', a.event?.rowCells.length === 4 && a.event.rowCells[0].every((c) => c !== 0));
+  check('Olay: hızlı düşürme işaretlenir', a.event?.hard === true);
+  check('Olay: ilk satır silen hamle combo 1, arka arkaya değil', a.event?.combo === 1 && a.event.b2b === false);
+  check('Durum: combo ve b2b güncellenir', a.combo === 1 && a.b2b === true);
+
+  // Hemen ardından ikinci bir 4'lü: combo 2 ve arka arkaya Tetris
+  let b = hardDrop(fourRows({ ...a, board: a.board.map((r) => r.slice()) }));
+  check('Üst üste ikinci satır silme combo 2 olur', b.event?.combo === 2 && b.combo === 2);
+  check('Arka arkaya Tetris işaretlenir', b.event?.b2b === true);
+
+  // Satır silmeyen hamle combo\'yu sıfırlar ama b2b\'yi korur
+  let c: GameState = { ...b, current: { ...spawnPiece('O'), x: 0 } };
+  c = hardDrop(c);
+  check('Satır silmeyen hamle combo\'yu sıfırlar', c.combo === 0 && c.event?.combo === 0 && c.event.rows.length === 0);
+  check('Satır silmeyen hamle b2b\'yi bozmaz', c.b2b === true);
+
+  // Tek satır silmek b2b zincirini koparır
+  let d: GameState = { ...newGame(), b2b: true, combo: 3 }; // önceki hamle 4'lüydü, combo sürüyor
+  d.board[ROWS - 1] = Array(COLS).fill(1).map((v, i) => (i < 4 ? 0 : v));
+  d = hardDrop({ ...d, current: { ...spawnPiece('I'), x: 0 }, next: 'O' });
+  check('Tek satır silme combo\'yu artırır, b2b\'yi kapatır', d.lines === 1 && d.combo === 4 && d.b2b === false && d.event?.b2b === false);
+
+  // Zamanla (hızlı düşürmeden) kilitlenen parça hard değildir
+  let e: GameState = newGame();
+  e = tick({ ...e, current: getGhost(e) }, LOCK_DELAY_MS + 50);
+  check('Zamanla kilitlenme hard sayılmaz', e.event?.kind === 'lock' && e.event.hard === false);
+  check('Olaysız hamlede (döndürme) satır bilgisi boş', rotate(newGame(), 1).event?.rows.length === 0);
+}
+
 console.log('\n' + passed + ' kontrol geçti.');

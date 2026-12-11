@@ -14,6 +14,11 @@ const SOURCES = {
   tetris: require('../../assets/sounds/tetris.wav'),
   levelup: require('../../assets/sounds/levelup.wav'),
   gameover: require('../../assets/sounds/gameover.wav'),
+  harddrop: require('../../assets/sounds/harddrop.wav'),
+  combo1: require('../../assets/sounds/combo1.wav'),
+  combo2: require('../../assets/sounds/combo2.wav'),
+  combo3: require('../../assets/sounds/combo3.wav'),
+  b2b: require('../../assets/sounds/b2b.wav'),
 } as const;
 
 export type SoundName = keyof typeof SOURCES;

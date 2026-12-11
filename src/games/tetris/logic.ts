@@ -23,7 +23,22 @@ export type Rng = () => number;
 
 /** Arayüzün ses/titreşim çalması için oyunun bıraktığı olay. id her olayda artar. */
 export type GameEventKind = 'rotate' | 'hold' | 'lock' | 'clear' | 'tetris' | 'levelup' | 'gameover';
-export type GameEvent = { id: number; kind: GameEventKind; lines: number };
+export type GameEvent = {
+  id: number;
+  kind: GameEventKind;
+  /** Bu hamlede silinen satır sayısı */
+  lines: number;
+  /** Silinen satırların (silinmeden önceki) tahta konumları, yukarıdan aşağıya. Efektler bunları çizer. */
+  rows: number[];
+  /** `rows` ile aynı sırada, silinen satırların hücre değerleri (renk için) */
+  rowCells: Cell[][];
+  /** Üst üste kaç hamle satır sildi (bu hamle dahil); satır silinmediyse 0 */
+  combo: number;
+  /** Bu hamle 4'lü (Tetris) ve bir önceki satır silen hamle de 4'lüydü */
+  b2b: boolean;
+  /** Parça hızlı düşürmeyle (hard drop) kilitlendi */
+  hard: boolean;
+};
 
 export type GameState = {
   board: Board;
@@ -40,6 +55,10 @@ export type GameState = {
   pieces: number;
   /** Bu oyunda 4 satırı birden temizleme sayısı (görev/başarımlar için kesin sayaç) */
   tetrises: number;
+  /** Üst üste satır silen hamle sayısı (satır silmeyen hamle sıfırlar) */
+  combo: number;
+  /** Son satır silen hamle 4'lü müydü (arka arkaya Tetris için) */
+  b2b: boolean;
   /** Yerçekimi için biriken süre (ms) */
   dropAcc: number;
   /** Parça yerdeyken biriken kilit süresi (ms) */
@@ -168,8 +187,23 @@ export function spawnPiece(type: PieceType): Piece {
 
 // ---------- Yardımcılar ----------
 
-function withEvent(state: GameState, kind: GameEventKind, lines = 0): GameState {
-  return { ...state, event: { id: (state.event?.id ?? 0) + 1, kind, lines } };
+type EventExtra = Partial<Pick<GameEvent, 'rows' | 'rowCells' | 'combo' | 'b2b' | 'hard'>>;
+
+function withEvent(state: GameState, kind: GameEventKind, lines = 0, extra: EventExtra = {}): GameState {
+  return {
+    ...state,
+    event: {
+      id: (state.event?.id ?? 0) + 1,
+      kind,
+      lines,
+      rows: [],
+      rowCells: [],
+      combo: 0,
+      b2b: false,
+      hard: false,
+      ...extra,
+    },
+  };
 }
 
 /** Parça aşağı inemiyorsa yerde (zeminde veya başka parçanın üstünde) demektir. */
@@ -203,6 +237,8 @@ export function newGame(rng: Rng = Math.random): GameState {
     gameOver: false,
     pieces: 0,
     tetrises: 0,
+    combo: 0,
+    b2b: false,
     dropAcc: 0,
     lockAcc: 0,
     lockResets: 0,
@@ -300,7 +336,7 @@ export function hardDrop(state: GameState, rng: Rng = Math.random): GameState {
   if (state.gameOver) return state;
   const ghost = getGhost(state);
   const distance = ghost.y - state.current.y;
-  return lockPiece({ ...state, current: ghost, score: state.score + 2 * distance }, rng);
+  return lockPiece({ ...state, current: ghost, score: state.score + 2 * distance }, rng, true);
 }
 
 function resetTimers(state: GameState): GameState {
@@ -338,18 +374,31 @@ export function holdPiece(state: GameState, rng: Rng = Math.random): GameState {
 }
 
 /** Parçayı tahtaya yazar, dolu satırları siler, puanı günceller, yeni parça getirir. */
-function lockPiece(state: GameState, rng: Rng): GameState {
+function lockPiece(state: GameState, rng: Rng, hard = false): GameState {
   const board = state.board.map((row) => row.slice());
   let overflow = false;
   for (const [r, c] of pieceCells(state.current)) {
     if (r < 0) overflow = true;
     else board[r][c] = cellValue(state.current.type);
   }
-  if (overflow) return withEvent({ ...state, board, gameOver: true }, 'gameover');
+  if (overflow) return withEvent({ ...state, board, gameOver: true }, 'gameover', 0, { hard });
 
+  // Silinecek (dolu) satırlar: efektler bunların yerini ve renklerini kullanır
+  const rows: number[] = [];
+  const rowCells: Cell[][] = [];
+  board.forEach((row, r) => {
+    if (row.every((cell) => cell !== 0)) {
+      rows.push(r);
+      rowCells.push(row.slice());
+    }
+  });
   const remaining = board.filter((row) => row.some((cell) => cell === 0));
   const cleared = ROWS - remaining.length;
   while (remaining.length < ROWS) remaining.unshift(emptyRow());
+
+  const combo = cleared > 0 ? state.combo + 1 : 0;
+  const b2b = cleared === 4 && state.b2b; // bir önceki satır silen hamle de 4'lüydü
+  const b2bState = cleared === 4 ? true : cleared > 0 ? false : state.b2b;
 
   const lines = state.lines + cleared;
   const level = Math.floor(lines / 10) + 1;
@@ -379,8 +428,11 @@ function lockPiece(state: GameState, rng: Rng): GameState {
       gameOver,
       pieces: state.pieces + 1,
       tetrises: state.tetrises + (cleared === 4 ? 1 : 0),
+      combo,
+      b2b: b2bState,
     }),
     kind,
     cleared,
+    { rows, rowCells, combo, b2b, hard },
   );
 }

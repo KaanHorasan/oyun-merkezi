@@ -8,6 +8,7 @@ type Props = {
   onClose: () => void;
   /** Oyuna özel seçenekler */
   ghost?: boolean;
+  effects?: boolean;
   buttons?: boolean;
   chess?: boolean;
 };
@@ -34,7 +35,7 @@ function Row({
   );
 }
 
-export default function SettingsPanel({ onClose, ghost = false, buttons = false, chess = false }: Props) {
+export default function SettingsPanel({ onClose, ghost = false, effects = false, buttons = false, chess = false }: Props) {
   const [settings, update] = useSettings();
 
   return (
@@ -68,6 +69,14 @@ export default function SettingsPanel({ onClose, ghost = false, buttons = false,
             hint="Parçanın nereye düşeceğini gösterir"
             value={settings.ghost}
             onChange={(v) => update({ ghost: v })}
+          />
+        )}
+        {effects && (
+          <Row
+            label="Görsel efektler"
+            hint="Satır silince parlama, parçacık, ekran sallanması ve yazılar"
+            value={settings.effects}
+            onChange={(v) => update({ effects: v })}
           />
         )}
         {buttons && (
