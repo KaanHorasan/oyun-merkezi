@@ -19,6 +19,7 @@ import {
   PIECE_TYPES,
   ROWS,
   getGhost,
+  LINES_PER_LEVEL,
   getShape,
   hardDrop,
   holdPiece,
@@ -511,6 +512,9 @@ export default function TetrisScreen({ onExit }: GameProps) {
               <Text style={styles.value}>{game?.lines ?? 0}</Text>
               <Text style={styles.label}>SEVİYE</Text>
               <Text style={styles.value}>{game?.level ?? 1}</Text>
+              <View style={styles.levelTrack}>
+                <View style={[styles.levelFill, { width: `${((game?.lines ?? 0) % LINES_PER_LEVEL) * (100 / LINES_PER_LEVEL)}%` }]} />
+              </View>
               <Text style={styles.label}>SIRADAKİ</Text>
               <MiniPiece type={game?.next ?? null} />
               <Text style={styles.label}>TUT</Text>
@@ -557,6 +561,8 @@ const styles = StyleSheet.create({
   side: { width: SIDE_WIDTH },
   label: { color: '#888', fontSize: 11, letterSpacing: 1, marginTop: 8 },
   value: { color: '#fff', fontSize: 22, fontWeight: '700' },
+  levelTrack: { height: 4, borderRadius: 2, backgroundColor: '#2a2a2a', marginTop: 4, overflow: 'hidden' },
+  levelFill: { height: 4, borderRadius: 2, backgroundColor: '#4ade80' },
   miniBox: { height: 36, marginTop: 4, justifyContent: 'center' },
   overlay: {
     position: 'absolute',

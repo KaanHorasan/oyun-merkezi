@@ -4,7 +4,7 @@
 export const COLS = 10;
 export const ROWS = 20;
 
-/** Parça yere değdikten sonra kilitlenmeden önce beklenen süre (ms). */
+/** Parça yere değdikten sonra kilitlenmeden önce beklenen süre (ms), 1. seviyede. Seviye arttıkça kısalır (getLockDelay). */
 export const LOCK_DELAY_MS = 500;
 /** Yerdeyken hareket/döndürme ile kilit sayacının en fazla kaç kez sıfırlanabileceği. */
 export const MAX_LOCK_RESETS = 15;
@@ -248,9 +248,30 @@ export function newGame(rng: Rng = Math.random): GameState {
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
-/** Seviye arttıkça düşme aralığı (ms) kısalır. */
+/** Her seviye için gereken satır sayısı (seviye atlamak kolay olsun diye küçük tutulur). */
+export const LINES_PER_LEVEL = 5;
+
+/** Temizlenen toplam satır sayısına göre seviye (1'den başlar). */
+export function levelForLines(lines: number): number {
+  return Math.floor(lines / LINES_PER_LEVEL) + 1;
+}
+
+/** Hızın en yüksek olduğu (en kısa) yerçekimi aralığı (ms). */
+export const MIN_DROP_MS = 50;
+/** Her seviyede yerçekimi aralığı bununla çarpılır: yaklaşık %8 daha hızlı, yani her seviye biraz daha zor. */
+const DROP_FACTOR = 0.92;
+
+/** Seviyeye göre bir satır düşme süresi (ms): 1. seviyede 800, sonra her seviyede %8 kısalır, en fazla MIN_DROP_MS'ye iner. */
 export function getDropInterval(level: number): number {
-  return Math.max(80, 800 - (level - 1) * 70);
+  return Math.max(MIN_DROP_MS, Math.round(800 * Math.pow(DROP_FACTOR, Math.max(0, level - 1))));
+}
+
+/** Kilit gecikmesinin en kısa hâli (ms) */
+export const MIN_LOCK_DELAY_MS = 300;
+
+/** Seviyeye göre kilit gecikmesi: 1. seviyede LOCK_DELAY_MS, her seviyede 10 ms kısalır, en az MIN_LOCK_DELAY_MS. */
+export function getLockDelay(level: number): number {
+  return Math.max(MIN_LOCK_DELAY_MS, LOCK_DELAY_MS - Math.max(0, level - 1) * 10);
 }
 
 export function moveHorizontal(state: GameState, dx: number): GameState {
@@ -319,7 +340,7 @@ export function tick(state: GameState, dtMs: number, rng: Rng = Math.random): Ga
 
   if (isGrounded(next)) {
     const acc = next.lockAcc + dtMs;
-    if (acc >= LOCK_DELAY_MS) return lockPiece(next, rng);
+    if (acc >= getLockDelay(next.level)) return lockPiece(next, rng);
     return { ...next, lockAcc: acc };
   }
   return { ...next, lockAcc: 0 };
@@ -401,7 +422,7 @@ function lockPiece(state: GameState, rng: Rng, hard = false): GameState {
   const b2bState = cleared === 4 ? true : cleared > 0 ? false : state.b2b;
 
   const lines = state.lines + cleared;
-  const level = Math.floor(lines / 10) + 1;
+  const level = levelForLines(lines);
   const score = state.score + LINE_SCORES[cleared] * state.level;
 
   const piece = spawnPiece(state.next);

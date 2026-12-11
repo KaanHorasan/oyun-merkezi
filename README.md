@@ -74,6 +74,13 @@ Satır silince oyun artık daha canlı (Ayarlar'daki **Görsel efektler** anahta
 - Kodu: `src/games/tetris/effects.ts` (hangi olayda ne kadar efekt), `TetrisEffects.tsx` (çizim), `logic.ts` (combo bilgisi).
   Testler: `npx tsx src/games/tetris/logic.test.ts` ve `npx tsx src/games/tetris/effects.test.ts`.
 
+## Tetris seviye sistemi
+
+- **Her 5 satırda bir seviye atlanır** (eskiden 10). SEVİYE'nin altındaki yeşil çubuk bir sonraki seviyeye ne kadar kaldığını gösterir.
+- **Her seviye biraz daha zor:** parçalar her seviyede yaklaşık %8 daha hızlı düşer (1. seviye 800 ms, 5. seviye ~580 ms, 10. seviye ~380 ms, 20. seviye ~165 ms; en hızlısı 50 ms).
+  Ayrıca parça yere değince kilitlenmeden önceki bekleme her seviyede 10 ms kısalır (500 ms'den en az 300 ms'ye).
+- Ayarlar `src/games/tetris/logic.ts` başında: `LINES_PER_LEVEL`, `getDropInterval`, `getLockDelay`. Testler `logic.test.ts` içinde.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.

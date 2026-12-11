@@ -2,7 +2,7 @@
 import {
   COLS, ROWS, PIECE_TYPES, collides, drawFromBag, getShape, hardDrop, holdPiece,
   moveHorizontal, newGame, rotate, spawnPiece, tick, cellValue, getGhost, getDropInterval,
-  LOCK_DELAY_MS, MAX_LOCK_RESETS,
+  LOCK_DELAY_MS, MAX_LOCK_RESETS, LINES_PER_LEVEL, MIN_DROP_MS, MIN_LOCK_DELAY_MS, getLockDelay, levelForLines,
   type GameState, type PieceType,
 } from './logic';
 
@@ -78,10 +78,44 @@ function check(name: string, ok: boolean) {
 // 6) Seviye atlama
 {
   let s: GameState = newGame();
-  s = { ...s, lines: 9 };
+  s = { ...s, lines: LINES_PER_LEVEL - 1 };
   s.board[ROWS - 1] = Array(COLS).fill(1).map((v, c) => (c < 4 ? 0 : v));
   s = hardDrop({ ...s, current: { ...spawnPiece('I'), x: 0 }, next: 'O' });
-  check('10. satırda seviye 2 olur', s.level === 2);
+  check(LINES_PER_LEVEL + '. satırda seviye 2 olur', s.level === 2 && s.event?.kind === 'levelup');
+}
+
+// 6b) Seviye sistemi: seviye atlamak kolay, her seviye biraz daha zor
+{
+  check('Her seviye için 5 satır yeter', LINES_PER_LEVEL === 5);
+  check('Satırdan seviye: 0-4 -> 1, 5-9 -> 2, 10 -> 3', levelForLines(0) === 1 && levelForLines(4) === 1 && levelForLines(5) === 2 && levelForLines(9) === 2 && levelForLines(10) === 3);
+  check('1. seviyede düşme aralığı 800 ms, kilit gecikmesi LOCK_DELAY_MS', getDropInterval(1) === 800 && getLockDelay(1) === LOCK_DELAY_MS);
+
+  let strictlyFaster = true;
+  let neverSlowerLock = true;
+  for (let l = 2; l <= 30; l++) {
+    if (getDropInterval(l) > getDropInterval(l - 1)) strictlyFaster = false;
+    if (getDropInterval(l - 1) > MIN_DROP_MS && getDropInterval(l) >= getDropInterval(l - 1)) strictlyFaster = false;
+    if (getLockDelay(l) > getLockDelay(l - 1)) neverSlowerLock = false;
+  }
+  check('Her seviyede düşme aralığı kısalır (sınıra kadar)', strictlyFaster);
+  check('Kilit gecikmesi hiçbir seviyede uzamaz', neverSlowerLock);
+  check('Her seviye bir öncekinden yalnızca biraz hızlı (en fazla %12)', [2, 3, 5, 8, 12].every((l) => getDropInterval(l) >= getDropInterval(l - 1) * 0.88));
+  check('Çok yüksek seviyede alt sınırlara iner, altına düşmez', getDropInterval(200) === MIN_DROP_MS && getLockDelay(200) === MIN_LOCK_DELAY_MS);
+  check('Seviye 10 hâlâ oynanabilir (200 ms\'den yavaş)', getDropInterval(10) > 200);
+
+  // Seviye arttıkça kilit gecikmesi gerçekten kısalır: 11. seviyede 1. seviyedeki süre kilitlemez/yeter
+  let hi: GameState = { ...newGame(), level: 11 };
+  hi = { ...hi, current: getGhost(hi) };
+  hi = tick(hi, getLockDelay(11) - 20);
+  check('Yüksek seviyede kilit gecikmesi dolmadan kilitlenmez', hi.board.every((r) => r.every((c) => c === 0)));
+  hi = tick(hi, 40);
+  check('Yüksek seviyede kısalan gecikme dolunca kilitlenir (LOCK_DELAY_MS beklemeden)', getLockDelay(11) < LOCK_DELAY_MS && hi.board.some((r) => r.some((c) => c !== 0)));
+
+  // Bir hamlede iki seviye birden atlanabilir (4 satır, 3 -> 7 satır: 2. seviye); olay yine levelup
+  let two: GameState = { ...newGame(), lines: 3 };
+  for (let r = ROWS - 4; r < ROWS; r++) two.board[r] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  two = hardDrop({ ...two, current: { ...spawnPiece('I'), rot: 1, x: -2 }, next: 'O' });
+  check('4 satırla seviye atlanınca seviye doğru hesaplanır', two.lines === 7 && two.level === 2 && two.event?.kind === 'levelup' && two.event.lines === 4);
 }
 
 // 7) Hold: bir parçada yalnızca bir kez
