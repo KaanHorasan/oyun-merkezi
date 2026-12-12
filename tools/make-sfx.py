@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Tetris ek ses efektleri üreticisi: hızlı düşürme vuruşu, 3 kademeli kombo sesi ve arka arkaya Tetris sesi.
+Tetris ek ses efektleri üreticisi: hızlı düşürme vuruşu, 3 kademeli kombo sesi, arka arkaya Tetris sesi ve güçlendirme sesleri
+(güç kazanma, bomba, lazer, yavaşlatma, joker).
 Her şey kodla sentezlenir (hazır kayıt kullanılmaz), assets/sounds/ altına 22050 Hz, mono, 16 bit WAV olarak yazılır.
 
 Kullanım:  python3 tools/make-sfx.py   (numpy gerekir)
@@ -106,9 +107,68 @@ def make_b2b():
     return buf + echo
 
 
+def sweep(f0, f1, dur, decay, harmonics=(1.0, 0.3), curve=6.0):
+    """f0'dan f1'e kayan ses (üstel geçiş); harmonikler sese parlaklık katar."""
+    t = t_axis(dur)
+    f = f1 + (f0 - f1) * np.exp(-curve * t / dur)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    sig = sum(w * np.sin((i + 1) * phase) for i, w in enumerate(harmonics))
+    return sig * env(len(t), attack=0.003, decay=decay)
+
+
+def make_powerup():
+    """Güç kazanma: yukarı doğru parlayan kısa arpej."""
+    dur = 0.55
+    buf = np.zeros(int(SR * dur))
+    for i, n in enumerate(['G5', 'B5', 'D6', 'G6']):
+        place(buf, tone(freq(n), 0.4, decay=8.0, harmonics=(1.0, 0.45, 0.2)), i * 0.055)
+    place(buf, tone(freq('G7'), 0.3, decay=12.0, harmonics=(1.0,)) * 0.35, 0.2)
+    return buf
+
+
+def make_bomb():
+    """Bomba: derin gümbürtü + gürültü patlaması."""
+    dur = 0.8
+    t = t_axis(dur)
+    boom = np.sin(2 * np.pi * np.cumsum(35 + 110 * np.exp(-9 * t)) / SR) * env(len(t), attack=0.002, decay=5.5)
+    blast = lowpass_noise(len(t), 1400, 7) * env(len(t), attack=0.001, decay=9.0) * 0.9
+    crack = lowpass_noise(len(t), 6000, 8) * env(len(t), attack=0.001, decay=60) * 0.5
+    return boom + blast + crack
+
+
+def make_laser():
+    """Lazer: hızlı, parlak, aşağı kayan "ziiip"."""
+    return sweep(2600, 260, 0.38, decay=7.0, harmonics=(1.0, 0.5, 0.25), curve=5.0)
+
+
+def make_slow():
+    """Yavaşlatma: aşağı kayan, hafif titreyen "vuuum" ve yankı."""
+    dur = 0.8
+    sig = sweep(760, 150, 0.6, decay=3.5, harmonics=(1.0, 0.2), curve=3.0)
+    sig = sig * (0.8 + 0.2 * np.sin(2 * np.pi * 14 * t_axis(0.6)))
+    buf = np.zeros(int(SR * dur))
+    place(buf, sig, 0.0)
+    place(buf, sig * 0.3, 0.16)
+    return buf
+
+
+def make_joker():
+    """Joker: rastgele serpilen ışıltılı çan sesleri."""
+    dur = 0.7
+    buf = np.zeros(int(SR * dur))
+    for n, at in [('E6', 0.0), ('A6', 0.06), ('C7', 0.11), ('G6', 0.17), ('E7', 0.22), ('B6', 0.3)]:
+        place(buf, tone(freq(n), 0.35, decay=10.0, harmonics=(1.0, 0.6, 0.3)), at)
+    return buf
+
+
 if __name__ == '__main__':
     write('harddrop.wav', make_harddrop())
     write('combo1.wav', make_combo(['E5', 'G5'], 0.07))
     write('combo2.wav', make_combo(['E5', 'G5', 'B5'], 0.065))
     write('combo3.wav', make_combo(['E5', 'G5', 'B5', 'E6'], 0.06))
     write('b2b.wav', make_b2b())
+    write('powerup.wav', make_powerup())
+    write('bomb.wav', make_bomb())
+    write('laser.wav', make_laser())
+    write('slow.wav', make_slow())
+    write('joker.wav', make_joker())

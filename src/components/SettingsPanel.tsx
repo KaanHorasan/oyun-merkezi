@@ -10,6 +10,7 @@ type Props = {
   ghost?: boolean;
   effects?: boolean;
   hardcore?: boolean;
+  powerups?: boolean;
   buttons?: boolean;
   chess?: boolean;
 };
@@ -41,6 +42,7 @@ export default function SettingsPanel({
   ghost = false,
   effects = false,
   hardcore = false,
+  powerups = false,
   buttons = false,
   chess = false,
 }: Props) {
@@ -85,6 +87,14 @@ export default function SettingsPanel({
             hint="Satır silince parlama, parçacık, ekran sallanması ve yazılar"
             value={settings.effects}
             onChange={(v) => update({ effects: v })}
+          />
+        )}
+        {powerups && (
+          <Row
+            label="Güçlendirmeler"
+            hint="Bazı parçalarda parlayan özel bloklar çıkar; satırını silince Bomba, Yavaşlat, Lazer ya da Joker kazanırsın. Rekor ayrı tutulur. Değiştirip kapatınca oyun yeniden başlar"
+            value={settings.tetrisPowerups}
+            onChange={(v) => update({ tetrisPowerups: v })}
           />
         )}
         {hardcore && (

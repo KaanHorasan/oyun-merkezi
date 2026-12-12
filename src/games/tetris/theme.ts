@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import type { PowerKind } from './powers';
 
 /** Tetris'in neon / siber teması: renkler ve yazı tipi tek yerde. */
 export const NEON = {
@@ -26,3 +27,11 @@ export const MONO: string =
     android: 'monospace',
     default: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   }) ?? 'monospace';
+
+/** Güçlendirme renkleri (özel blok halkası, çanta yuvaları, yazılar) */
+export const POWER_COLOR: Record<PowerKind, string> = {
+  bomb: '#ff5a1f',
+  slow: '#6be3ff',
+  laser: '#ff2d9a',
+  joker: '#f2f2ff',
+};

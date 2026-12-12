@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View }
 import { colorOfCell, COLORS } from './colors';
 import type { Callout, CalloutTone, EffectPlan } from './effects';
 import { COLS, PIECE_TYPES, ROWS } from './logic';
-import type { Cell } from './logic';
+import type { Cell, Popped } from './logic';
 
 // Telefonda animasyonlar ana iş parçacığından bağımsız çalışsın; web'de desteklenmediği için kapalı.
 const NATIVE = Platform.OS !== 'web';
@@ -64,7 +64,7 @@ export function useShake() {
 // ---------- Efekt katmanı ----------
 
 /** Bir olayın efekt isteği (id her olayda değişir) */
-export type FxBurst = { id: number; rows: number[]; rowCells: Cell[][]; plan: EffectPlan };
+export type FxBurst = { id: number; rows: number[]; rowCells: Cell[][]; popped: Popped[]; plan: EffectPlan };
 
 type Dot = {
   xs: number[];
@@ -116,6 +116,30 @@ function makeSparks(rows: number[], rowCells: Cell[][], count: number, cell: num
   return dots;
 }
 
+/** Bomba/lazerle yok edilen her hücreden saçılan kıvılcımlar. */
+function makeSparksAt(popped: Popped[], count: number, cell: number): Dot[] {
+  const dots: Dot[] = [];
+  for (const p of popped) {
+    for (let k = 0; k < count; k++) {
+      const x0 = p.c * cell + cell / 2;
+      const y0 = p.r * cell + cell / 2;
+      const angle = rand(0, Math.PI * 2);
+      const speed = rand(1.5, 4.5) * cell;
+      const g = cell * 9;
+      const size = rand(0.2, 0.38) * cell;
+      dots.push({
+        xs: STEPS.map((u) => x0 + Math.cos(angle) * speed * u),
+        ys: STEPS.map((u) => y0 + Math.sin(angle) * speed * u + g * u * u),
+        rot: rand(-420, 420),
+        w: size,
+        h: size,
+        color: colorOfCell(p.cell),
+      });
+    }
+  }
+  return dots;
+}
+
 /** 4'lüde tahtanın üstünden dökülen renkli konfeti. */
 function makeConfetti(count: number, cell: number): Dot[] {
   const palette = PIECE_TYPES.map((t) => COLORS[t]);
@@ -144,6 +168,7 @@ const TONE_COLOR: Record<CalloutTone, string> = {
   combo: '#ffe600',
   b2b: '#ff2d9a',
   level: '#39ff88',
+  power: '#ffb020',
 };
 
 const Piece = memo(function Piece({ dot, p, range, fadeFrom }: { dot: Dot; p: Animated.Value; range: [number, number]; fadeFrom: number }) {
@@ -264,7 +289,10 @@ export function EffectsLayer({ burst, cell }: { burst: FxBurst | null; cell: num
       rows: burst.rows,
       rowCells: burst.rowCells,
       flash: plan.flash,
-      sparks: plan.burstPerRow > 0 ? makeSparks(burst.rows, burst.rowCells, plan.burstPerRow, cell) : [],
+      sparks: [
+        ...(plan.burstPerRow > 0 ? makeSparks(burst.rows, burst.rowCells, plan.burstPerRow, cell) : []),
+        ...(plan.cellBurst > 0 ? makeSparksAt(burst.popped, plan.cellBurst, cell) : []),
+      ],
       confetti: plan.confetti > 0 ? makeConfetti(plan.confetti, cell) : [],
       callouts: plan.callouts,
     };

@@ -19,6 +19,11 @@ const SOURCES = {
   combo2: require('../../assets/sounds/combo2.wav'),
   combo3: require('../../assets/sounds/combo3.wav'),
   b2b: require('../../assets/sounds/b2b.wav'),
+  powerup: require('../../assets/sounds/powerup.wav'),
+  bomb: require('../../assets/sounds/bomb.wav'),
+  laser: require('../../assets/sounds/laser.wav'),
+  slow: require('../../assets/sounds/slow.wav'),
+  joker: require('../../assets/sounds/joker.wav'),
 } as const;
 
 export type SoundName = keyof typeof SOURCES;

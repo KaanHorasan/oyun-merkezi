@@ -13,7 +13,9 @@ import type { GameProps } from '../types';
 import { COLORS, glow, rgba } from './colors';
 import { NeonCell } from './NeonCell';
 import type { CellKind } from './NeonCell';
-import { MONO, NEON } from './theme';
+import { JokerPicker, PowerBar } from './PowerUI';
+import type { PowerKind } from './powers';
+import { MONO, NEON, POWER_COLOR } from './theme';
 import { planEffects } from './effects';
 import { EffectsLayer, useReduceMotion, useShake } from './TetrisEffects';
 import type { FxBurst } from './TetrisEffects';
@@ -23,8 +25,10 @@ import {
   ROWS,
   getGhost,
   getShape,
+  activatePower,
   hardDrop,
   holdPiece,
+  markCell,
   linesPerLevel,
   moveHorizontal,
   newGame,
@@ -37,8 +41,8 @@ import type { GameEventKind, GameMode, GameState, PieceType } from './logic';
 
 const SIDE_WIDTH = 104;
 const TICK_MS = 40;
-// Rekorlar moda göre ayrı tutulur (hardcore'da seviyeler hızlı geldiği için skorlar karışmasın)
-const bestKeyFor = (mode: GameMode) => (mode === 'hardcore' ? 'tetris:best:hardcore' : 'tetris:best');
+// Rekorlar mod ve güçlendirme durumuna göre ayrı tutulur (skorlar birbirine karışmasın)
+const bestKeyFor = (mode: GameMode, powerups: boolean) => 'tetris:best' + (mode === 'hardcore' ? ':hardcore' : '') + (powerups ? ':power' : '');
 
 // Dokunmatik hareket ayarları
 const FLICK_VELOCITY = 1.1; // px/ms: bundan hızlı aşağı fırlatma = hızlı düşür
@@ -46,7 +50,8 @@ const FLICK_MIN_DIST = 60; // px
 const TAP_MAX_MS = 300;
 const TAP_SLOP = 10; // px
 
-const SOUND_FOR: Record<GameEventKind, SoundName> = {
+// Güç kullanımının sesi planEffects içindeki ek seslerle çalınır; ayrıca temel ses yok
+const SOUND_FOR: Record<GameEventKind, SoundName | null> = {
   rotate: 'rotate',
   hold: 'hold',
   lock: 'lock',
@@ -54,6 +59,7 @@ const SOUND_FOR: Record<GameEventKind, SoundName> = {
   tetris: 'tetris',
   levelup: 'levelup',
   gameover: 'gameover',
+  power: null,
 };
 const HAPTIC_FOR: Record<GameEventKind, HapticKind> = {
   rotate: 'select',
@@ -63,20 +69,25 @@ const HAPTIC_FOR: Record<GameEventKind, HapticKind> = {
   tetris: 'success',
   levelup: 'success',
   gameover: 'error',
+  power: 'medium',
 };
 
 const webNoTouch: ViewStyle | undefined =
   Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle) : undefined;
 
 /**
- * Tahta + hayalet + aktif parçayı satır satır metne çevirir:
- * '.' boş · büyük harf (I O T S Z J L) yerleşmiş blok · küçük harf hayalet parça · A-G düşen (aktif) parça.
+ * Tahta + hayalet + aktif parçayı satır satır metne çevirir. Her hücre iki karakterdir:
+ * 1. karakter: '.' boş · büyük harf (I O T S Z J L) yerleşmiş blok · küçük harf hayalet parça · A-G düşen (aktif) parça.
+ * 2. karakter: '.' normal · b/s/l/j özel blok (bomba/yavaşlat/lazer/joker) · x bomba hazırlanmış düşen parça.
  * (Satırlar metin olduğu için değişmeyen satırlar yeniden çizilmez.)
  */
 const ACTIVE_CHARS = 'ABCDEFG';
+const POWER_CODE: Record<PowerKind, string> = { bomb: 'b', slow: 's', laser: 'l', joker: 'j' };
+const POWER_FROM_CODE: Record<string, PowerKind> = { b: 'bomb', s: 'slow', l: 'laser', j: 'joker' };
 
 function buildDisplay(game: GameState, showGhost: boolean): string[] {
   const grid: string[][] = game.board.map((row) => row.map((v) => (v === 0 ? '.' : PIECE_TYPES[v - 1])));
+  const power: string[][] = game.marks.map((row) => row.map((m) => (m ? POWER_CODE[m] : '.')));
   if (showGhost && !game.gameOver) {
     for (const [r, c] of pieceCells(getGhost(game))) {
       if (r >= 0 && r < ROWS && grid[r][c] === '.') grid[r][c] = game.current.type.toLowerCase();
@@ -84,9 +95,16 @@ function buildDisplay(game: GameState, showGhost: boolean): string[] {
   }
   const activeChar = ACTIVE_CHARS[PIECE_TYPES.indexOf(game.current.type)];
   for (const [r, c] of pieceCells(game.current)) {
-    if (r >= 0 && r < ROWS) grid[r][c] = activeChar;
+    if (r >= 0 && r < ROWS) {
+      grid[r][c] = activeChar;
+      power[r][c] = game.armedBomb ? 'x' : '.';
+    }
   }
-  return grid.map((row) => row.join(''));
+  if (game.pmark) {
+    const [mr, mc] = markCell(game.current, game.pmark);
+    if (mr >= 0 && mr < ROWS && mc >= 0 && mc < COLS) power[mr][mc] = POWER_CODE[game.pmark.kind];
+  }
+  return grid.map((row, r) => row.map((ch, c) => ch + power[r][c]).join(''));
 }
 
 function decode(ch: string): { type: PieceType; kind: CellKind } | null {
@@ -98,22 +116,32 @@ function decode(ch: string): { type: PieceType; kind: CellKind } | null {
 }
 
 const BoardRow = memo(function BoardRow({ line, cell, withGlow }: { line: string; cell: number; withGlow: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row' }}>
-      {line.split('').map((ch, i) => {
-        const d = decode(ch);
-        if (!d) {
-          // Boş hücre: ızgara çizgisi yerine küçük bir nokta (nokta matris ekran havası)
-          return (
-            <View key={i} style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 2, height: 2, borderRadius: 1, backgroundColor: NEON.dot }} />
-            </View>
-          );
-        }
-        return <NeonCell key={i} color={COLORS[d.type]} size={cell} kind={d.kind} withGlow={withGlow} />;
-      })}
-    </View>
-  );
+  const cells: React.ReactNode[] = [];
+  for (let i = 0; i < COLS; i++) {
+    const d = decode(line[i * 2]);
+    if (!d) {
+      // Boş hücre: ızgara çizgisi yerine küçük bir nokta (nokta matris ekran havası)
+      cells.push(
+        <View key={i} style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 2, height: 2, borderRadius: 1, backgroundColor: NEON.dot }} />
+        </View>,
+      );
+      continue;
+    }
+    const code = line[i * 2 + 1];
+    cells.push(
+      <NeonCell
+        key={i}
+        color={COLORS[d.type]}
+        size={cell}
+        kind={d.kind}
+        withGlow={withGlow}
+        power={POWER_FROM_CODE[code]}
+        armed={code === 'x'}
+      />,
+    );
+  }
+  return <View style={{ flexDirection: 'row' }}>{cells}</View>;
 });
 
 /** Yan paneldeki ışıklı bilgi kartı (etiket + değer). */
@@ -235,12 +263,15 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const [newRecord, setNewRecord] = useState(false);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [burst, setBurst] = useState<FxBurst | null>(null);
+  // Joker seçici açıkken hangi güç yuvası kullanılıyor (oyun bu sırada duraklar)
+  const [jokerSlot, setJokerSlot] = useState<number | null>(null);
 
   const pausedRef = useRef(false);
   const settingsRef = useRef(settings);
   const levelRef = useRef(1);
   const reduceMotionRef = useRef(false);
   const sfxTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pressPowerRef = useRef<(slot: number) => void>(() => {});
   const musicWantedRef = useRef(false);
   const bestRef = useRef(0);
   const cellRef = useRef(24);
@@ -251,15 +282,17 @@ export default function TetrisScreen({ onExit }: GameProps) {
   // Mod ayarı okunana kadar oyun kurulmaz (yanlış modda başlayıp sıfırlanmasın).
   const settingsReady = useSettingsReady();
   const wantMode: GameMode = settings.tetrisHardcore ? 'hardcore' : 'normal';
+  const wantPowerups = settings.tetrisPowerups;
   useEffect(() => {
-    if (settingsReady) setGame((g) => g ?? newGame(Math.random, wantMode));
-  }, [settingsReady, wantMode]);
+    if (settingsReady) setGame((g) => g ?? newGame(Math.random, wantMode, wantPowerups));
+  }, [settingsReady, wantMode, wantPowerups]);
 
   // Rekor, oynanan moda göre yüklenir
   const mode: GameMode = game?.mode ?? wantMode;
+  const powerups = game?.powerups ?? wantPowerups;
   useEffect(() => {
     let alive = true;
-    loadJSON<number>(bestKeyFor(mode), 0).then((v) => {
+    loadJSON<number>(bestKeyFor(mode, powerups), 0).then((v) => {
       if (!alive) return;
       bestRef.current = v;
       setBest(v);
@@ -267,7 +300,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
     return () => {
       alive = false;
     };
-  }, [mode]);
+  }, [mode, powerups]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -298,7 +331,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
 
   const restart = () => {
     rewindMusic('tetris');
-    setGame(newGame(Math.random, wantMode));
+    setGame(newGame(Math.random, wantMode, wantPowerups));
+    setJokerSlot(null);
     setPaused(false);
     setNewRecord(false);
   };
@@ -345,7 +379,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
 
     if (sound) {
       // Sade bir hızlı düşürmede "kilit" sesi yerine ağır düşme vuruşu çalar (plan.sounds içinde)
-      if (!(event.hard && event.kind === 'lock')) playSound(SOUND_FOR[event.kind], sfxVolume);
+      const base = SOUND_FOR[event.kind];
+      if (base && !(event.hard && event.kind === 'lock')) playSound(base, sfxVolume);
       for (const extra of plan.sounds) {
         if (extra.delayMs <= 0) {
           playSound(extra.name, sfxVolume);
@@ -363,8 +398,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
     // Görsel efektler: ayar açıkken ve cihaz "hareketi azalt" demiyorsa
     if (effects && !reduceMotionRef.current) {
       shake.trigger(plan.shake);
-      if (plan.flash || plan.callouts.length > 0) {
-        setBurst({ id: event.id, rows: event.rows, rowCells: event.rowCells, plan });
+      if (plan.flash || plan.callouts.length > 0 || plan.cellBurst > 0) {
+        setBurst({ id: event.id, rows: event.rows, rowCells: event.rowCells, popped: event.popped, plan });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- shake.trigger kararlıdır; yalnızca olay değişince çalışmalı
@@ -378,9 +413,9 @@ export default function TetrisScreen({ onExit }: GameProps) {
       bestRef.current = finalScore;
       setBest(finalScore);
       setNewRecord(true);
-      saveJSON(bestKeyFor(mode), finalScore);
+      saveJSON(bestKeyFor(mode, powerups), finalScore);
     }
-  }, [isOver, finalScore, mode]);
+  }, [isOver, finalScore, mode, powerups]);
 
   // Görev ve başarımlar için istatistikler (oyundaki kesin sayaçların farkları bildirilir)
   const statLines = game?.lines ?? 0;
@@ -398,8 +433,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
     if (d > 0) record('tt.tetrises', d);
     prevStats.current.tetrises = statTetrises;
   }, [statTetrises]);
-  // Hardcore'da seviyeler çok hızlı geldiği için skor ve seviye başarımlarına yalnızca normal mod sayılır.
-  const countsForRecords = mode === 'normal';
+  // Hardcore'da seviyeler çok hızlı geldiği, güçlendirmeler de oyunu kolaylaştırdığı için skor ve seviye başarımlarına yalnızca klasik normal mod sayılır.
+  const countsForRecords = mode === 'normal' && !powerups;
   useEffect(() => {
     if (countsForRecords && statScore > 0) record('tt.bestScore', statScore);
   }, [statScore, countsForRecords]);
@@ -432,6 +467,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
       else if (k === ' ') act((s) => hardDrop(s));
       else if (k === 'c' || k === 'C') act((s) => holdPiece(s));
       else if (k === 'p' || k === 'P') setPaused((p) => !p);
+      else if (k === '1' || k === '2' || k === '3') pressPowerRef.current(Number(k) - 1);
       else return;
       e.preventDefault();
     };
@@ -513,20 +549,50 @@ export default function TetrisScreen({ onExit }: GameProps) {
     setPaused(true);
     setSettingsOpen(true);
   };
-  // Hardcore anahtarı değiştiyse oyun yeni modda baştan başlar (mod oyun boyunca sabittir).
+  // Hardcore ya da Güçlendirmeler anahtarı değiştiyse oyun yeni ayarla baştan başlar (bunlar oyun boyunca sabittir).
   const closeSettings = () => {
     setSettingsOpen(false);
-    if (game && game.mode !== wantMode) {
+    if (game && (game.mode !== wantMode || game.powerups !== wantPowerups)) {
       rewindMusic('tetris');
-      setGame(newGame(Math.random, wantMode));
+      setGame(newGame(Math.random, wantMode, wantPowerups));
+      setJokerSlot(null);
       setNewRecord(false);
     }
   };
   const hardcore = mode === 'hardcore';
   const lpl = linesPerLevel(mode);
+
+  // Güçleri kullanma: joker önce parça seçtirir (bu sırada oyun durur), diğerleri hemen çalışır
+  const pressPower = (slot: number) => {
+    if (!game || game.gameOver || paused) return;
+    const kind = game.powers[slot];
+    if (!kind) return;
+    if (kind === 'joker') {
+      setJokerSlot(slot);
+      setPaused(true);
+      return;
+    }
+    act((s) => activatePower(s, slot));
+  };
+  const chooseJoker = (type: PieceType) => {
+    const slot = jokerSlot;
+    setJokerSlot(null);
+    setPaused(false);
+    if (slot === null) return;
+    setGame((prev) => (prev && !prev.gameOver ? activatePower(prev, slot, type) : prev));
+  };
+  const cancelJoker = () => {
+    setJokerSlot(null);
+    setPaused(false);
+  };
+  // Klavye işleyicisi her zaman en güncel pressPower'ı çağırsın
+  useEffect(() => {
+    pressPowerRef.current = pressPower;
+  });
   // Yığın tahtanın üst 6 satırına çıkınca çerçeve kırmızıya döner (tehlike uyarısı)
   const danger = !!game && !game.gameOver && game.board.slice(0, 6).some((row) => row.some((v) => v !== 0));
-  const frameColor = danger ? NEON.danger : hardcore ? NEON.magenta : NEON.cyan;
+  const slowSec = game ? Math.ceil(game.slowMs / 1000) : 0;
+  const frameColor = danger ? NEON.danger : slowSec > 0 ? POWER_COLOR.slow : hardcore ? NEON.magenta : NEON.cyan;
 
   return (
     <SafeAreaView style={styles.container} onTouchStart={nudgeMusic}>
@@ -587,7 +653,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
                     </Pressable>
                   </View>
                 )}
-                {paused && !game?.gameOver && !settingsOpen && (
+                {jokerSlot !== null && !game?.gameOver && <JokerPicker onChoose={chooseJoker} onCancel={cancelJoker} />}
+                {paused && !game?.gameOver && !settingsOpen && jokerSlot === null && (
                   <View style={styles.overlay}>
                     <Text style={styles.overlayTitle}>DURAKLATILDI</Text>
                     <Pressable style={styles.overlayBtn} onPress={() => setPaused(false)}>
@@ -623,6 +690,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
         )}
       </View>
 
+      {game?.powerups && <PowerBar powers={game.powers} armed={game.armedBomb} slowSec={slowSec} onPress={pressPower} />}
+
       {settings.showButtons && (
         <View style={styles.controls}>
           <View style={styles.controlRow}>
@@ -639,11 +708,11 @@ export default function TetrisScreen({ onExit }: GameProps) {
       )}
       <Text style={styles.hint}>
         {Platform.OS === 'web'
-          ? 'Klavye: ← → ↓ · ↑/X döndür · Z ters · Boşluk düşür · C tut · P duraklat   |   Dokunma: kaydır, dokun = döndür, aşağı fırlat = düşür, yukarı fırlat = tut'
-          : 'Kaydır: hareket · Dokun: döndür · Aşağı fırlat: düşür · Yukarı fırlat: tut'}
+          ? 'Klavye: ← → ↓ · ↑/X döndür · Z ters · Boşluk düşür · C tut · 1-3 güç · P duraklat   |   Dokunma: kaydır, dokun = döndür, aşağı fırlat = düşür, yukarı fırlat = tut'
+          : 'Kaydır: hareket · Dokun: döndür · Aşağı fırlat: düşür · Yukarı fırlat: tut · Güçler: alttaki yuvalara dokun'}
       </Text>
 
-      {settingsOpen && <SettingsPanel ghost effects hardcore buttons onClose={closeSettings} />}
+      {settingsOpen && <SettingsPanel ghost effects hardcore powerups buttons onClose={closeSettings} />}
     </SafeAreaView>
   );
 }

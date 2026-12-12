@@ -18,6 +18,10 @@ const ev = (over: Partial<GameEvent> = {}): GameEvent => ({
   combo: 0,
   b2b: false,
   hard: false,
+  collected: [],
+  overflow: 0,
+  popped: [],
+  used: null,
   ...over,
 });
 const texts = (e: GameEvent, level = 1) => planEffects(e, level).callouts.map((c) => c.text);
@@ -76,6 +80,29 @@ const texts = (e: GameEvent, level = 1) => planEffects(e, level).callouts.map((c
   const p = planEffects(ev({ kind: 'levelup', lines: 4, combo: 1 }), 5);
   check('Seviye atlama: yazı seviyeyi söyler', p.callouts.some((c) => c.text === 'Seviye 5!' && c.tone === 'level'));
   check('Seviye atlarken satır efektleri de çalışır', p.flash && p.confetti > 0 && p.callouts[0].text === 'Tetris!');
+}
+
+// Güçlendirmeler
+{
+  const popped = [{ r: 19, c: 3, cell: 1 }, { r: 19, c: 4, cell: 2 }];
+  const armed = planEffects(ev({ kind: 'power', used: 'bomb' }), 1);
+  check('Bomba hazırlanınca yazı ve ses var, patlama/sallanma yok', armed.callouts[0].text === 'Bomba hazır!' && armed.sounds.some((x) => x.name === 'powerup') && armed.shake === 0 && armed.cellBurst === 0);
+  const boom = planEffects(ev({ kind: 'lock', used: 'bomb', popped, hard: true }), 1);
+  check('Bomba patlayınca güçlü sallanma, kıvılcım ve patlama sesi', boom.shake >= 10 && boom.cellBurst === 3 && boom.sounds.some((x) => x.name === 'bomb') && boom.callouts.some((c) => c.text === 'Bomba!' && c.tone === 'power'));
+  const laser = planEffects(ev({ kind: 'power', used: 'laser', rows: [19], rowCells: [[1, 2, 3]], popped }), 1);
+  check('Lazer: satır parlar, kıvılcım, ses ve yazı', laser.flash && laser.cellBurst === 2 && laser.shake > 0 && laser.sounds.some((x) => x.name === 'laser') && laser.callouts[0].text === 'Lazer!');
+  const slow = planEffects(ev({ kind: 'power', used: 'slow' }), 1);
+  check('Yavaşlatma: yazı ve ses, sallanma yok', slow.callouts[0].text === 'Yavaşlat!' && slow.sounds[0].name === 'slow' && slow.shake === 0);
+  const joker = planEffects(ev({ kind: 'power', used: 'joker' }), 1);
+  check('Joker: yazı ve ses', joker.callouts[0].text === 'Joker!' && joker.sounds[0].name === 'joker');
+
+  const one = planEffects(ev({ kind: 'clear', lines: 1, combo: 1, collected: ['laser'] }), 1);
+  check('Güç kazanınca yazı ve gecikmeli ses', one.callouts.some((c) => c.text === 'Lazer kazandın!') && one.sounds.some((x) => x.name === 'powerup' && x.delayMs > 0));
+  const many = planEffects(ev({ kind: 'clear', lines: 2, combo: 1, collected: ['bomb', 'slow'] }), 1);
+  check('Birden çok güç tek yazıda toplanır', many.callouts.some((c) => c.text === '2 güç kazandın!'));
+  const full = planEffects(ev({ kind: 'clear', lines: 1, combo: 1, overflow: 1 }), 1);
+  check('Çanta doluysa bildirilir', full.callouts.some((c) => c.text === 'Çanta dolu'));
+  check('Güç olayı olmayan olayda güç efekti yok', planEffects(ev({ kind: 'clear', lines: 1, combo: 1 }), 1).cellBurst === 0);
 }
 
 console.log(`\n${passed} test geçti.`);

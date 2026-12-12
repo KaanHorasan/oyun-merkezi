@@ -14,6 +14,8 @@ export type Settings = {
   effects: boolean;
   /** Tetris: hardcore mod (2 satırda bir seviye, her seviyede %15 hızlanma). Değişince oyun yeniden başlar. */
   tetrisHardcore: boolean;
+  /** Tetris: güçlendirmeler (özel bloklar, çanta). Değişince oyun yeniden başlar. */
+  tetrisPowerups: boolean;
   showButtons: boolean;
   /** Satranç: seçili taşın yasal karelerini noktalarla göster */
   chessHints: boolean;
@@ -36,6 +38,7 @@ const DEFAULTS: Settings = {
   ghost: true,
   effects: true,
   tetrisHardcore: false,
+  tetrisPowerups: true,
   showButtons: true,
   chessHints: true,
   chessAutoFlip: false,

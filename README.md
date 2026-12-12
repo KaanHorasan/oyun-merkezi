@@ -102,6 +102,26 @@ Tetris ekranı "neon tüp" temasıyla yeniden çizildi (`src/games/tetris/theme.
 - Işıma (boxShadow) **Ayarlar > Görsel efektler** kapalıyken çizilmez, yavaş telefonlarda kapatılabilir.
 - Parça renkleri `colors.ts` içinde; efektler (parçacık, konfeti) de aynı neon renkleri kullanır.
 
+## Tetris güçlendirmeleri
+
+Doğan bazı parçaların bir bloğu **özel blok** olur: parlayan bir harf taşır ve halkası yanıp söner. Parça yerleşince blok tahtada kalır;
+**bulunduğu satır silindiğinde** (ya da bomba/lazerle yok edildiğinde) o güç **çantaya** girer. Çantada en fazla 3 güç durur
+(doluyken kazanılan güç kaybolur, "Çanta dolu" yazar). Güçler istenen zamanda kullanılır: alttaki yuvalara dokun ya da klavyeden **1-2-3**.
+
+| Harf | Güç | Ne yapar |
+|---|---|---|
+| **B** | Bomba | Düşen parçayı bombalar: yerleşince kendisi ve çevresindeki (her bloğundan 1 hücre) bloklar patlar. Patlayan blok başına 10 puan; patlayan özel bloklar da kazanılır |
+| **Y** | Yavaşlat | 12 saniye boyunca parçalar 2,5 kat yavaş düşer (üst üste kullanınca en çok 24 sn). Süre oyun zamanıyla azalır, duraklatınca durur |
+| **L** | Lazer | En alttaki dolu satırı siler, üsttekiler iner (+100 puan). Satır/combo saymaz |
+| **J** | Joker | Oyunu durdurur, parça seçtirir ve düşen parçayı seçtiğin parçayla değiştirir |
+
+- **Sıklık:** ilk 5 parçada çıkmaz, sonra her parçada %12 şans; 14 parça çıkmazsa kesin çıkar. Bomba ve Yavaşlat daha sık, Lazer ve Joker daha nadir.
+- Tutulan (Hold) parça özel bloğunu korur.
+- Ayarlar > **Güçlendirmeler** ile kapatılabilir (klasik Tetris). Değiştirip kapatınca oyun yeniden başlar.
+- **Rekor ayrı tutulur** (mod ve güçlendirme durumuna göre dört ayrı rekor). Güçlendirmeli oyun skor ve seviye başarımlarına/görevlerine sayılmaz; satır ve Tetris sayıları sayılır.
+- Efektler: bomba patlaması (güçlü sallanma + kıvılcım), lazer parlaması, yazılar, 5 yeni ses (`python3 tools/make-sfx.py`).
+- Kodu: `src/games/tetris/powers.ts` (ayarlar, denge), `logic.ts` (`activatePower`, özel blok ve çanta mantığı), `PowerUI.tsx` (çanta çubuğu, Joker seçici), `NeonCell.tsx` (özel blok çizimi). Testler `logic.test.ts` ve `effects.test.ts` içinde.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.

@@ -1,11 +1,12 @@
 // Tetris efektlerinin planı: bir oyun olayından (satır silme, hızlı düşürme...) ne kadar sallanma, hangi yazılar,
 // kaç parçacık ve hangi ek sesler gerektiğini hesaplar. Arayüzden bağımsız, saf TypeScript (testlenebilir).
 import type { GameEvent } from './logic';
+import { POWER_INFO } from './powers';
 
 /** feedback.ts içindeki SoundName'in bu dosyanın ürettiği alt kümesi */
-export type ExtraSoundName = 'harddrop' | 'combo1' | 'combo2' | 'combo3' | 'b2b';
+export type ExtraSoundName = 'harddrop' | 'combo1' | 'combo2' | 'combo3' | 'b2b' | 'powerup' | 'bomb' | 'laser' | 'slow' | 'joker';
 
-export type CalloutTone = 'line' | 'tetris' | 'combo' | 'b2b' | 'level';
+export type CalloutTone = 'line' | 'tetris' | 'combo' | 'b2b' | 'level' | 'power';
 export type Callout = { text: string; tone: CalloutTone };
 
 export type EffectPlan = {
@@ -17,6 +18,8 @@ export type EffectPlan = {
   confetti: number;
   /** Silinen satırlar parlayıp erir */
   flash: boolean;
+  /** Bir güçle (bomba/lazer) yok edilen her hücreden saçılan kıvılcım sayısı */
+  cellBurst: number;
   /** Tahtanın üstünde kısa süre görünen yazılar (en önemlisi ilk sırada) */
   callouts: Callout[];
   /** Olayın kendi sesine ek olarak çalınacak sesler; delayMs: olay anından sonra kaç ms beklenir */
@@ -26,7 +29,7 @@ export type EffectPlan = {
 const LINE_TEXT: Record<number, string> = { 2: 'Çift!', 3: 'Üçlü!' };
 
 export function planEffects(event: GameEvent, level: number): EffectPlan {
-  const plan: EffectPlan = { shake: 0, burstPerRow: 0, confetti: 0, flash: false, callouts: [], sounds: [] };
+  const plan: EffectPlan = { shake: 0, burstPerRow: 0, confetti: 0, flash: false, cellBurst: 0, callouts: [], sounds: [] };
   if (event.kind === 'rotate' || event.kind === 'hold') return plan;
 
   if (event.hard) {
@@ -49,6 +52,44 @@ export function planEffects(event: GameEvent, level: number): EffectPlan {
     } else if (LINE_TEXT[lines]) {
       plan.callouts.push({ text: LINE_TEXT[lines], tone: 'line' });
     }
+  }
+
+  // Güç kullanımı (bomba hazırlama/patlama, yavaşlatma, lazer, joker)
+  if (event.used) {
+    const name = POWER_INFO[event.used].name;
+    if (event.used === 'bomb') {
+      if (event.popped.length > 0) {
+        plan.shake = Math.max(plan.shake, 10);
+        plan.cellBurst = 3;
+        plan.callouts.push({ text: 'Bomba!', tone: 'power' });
+        plan.sounds.push({ name: 'bomb', delayMs: 0 });
+      } else {
+        plan.callouts.push({ text: 'Bomba hazır!', tone: 'power' });
+        plan.sounds.push({ name: 'powerup', delayMs: 0 });
+      }
+    } else if (event.used === 'laser') {
+      plan.flash = true;
+      plan.shake = Math.max(plan.shake, 6);
+      plan.cellBurst = 2;
+      plan.callouts.push({ text: 'Lazer!', tone: 'power' });
+      plan.sounds.push({ name: 'laser', delayMs: 0 });
+    } else if (event.used === 'slow') {
+      plan.callouts.push({ text: `${name}!`, tone: 'power' });
+      plan.sounds.push({ name: 'slow', delayMs: 0 });
+    } else {
+      plan.callouts.push({ text: `${name}!`, tone: 'power' });
+      plan.sounds.push({ name: 'joker', delayMs: 0 });
+    }
+  }
+
+  // Kazanılan güçler
+  if (event.collected.length > 0) {
+    const text = event.collected.length === 1 ? `${POWER_INFO[event.collected[0]].name} kazandın!` : `${event.collected.length} güç kazandın!`;
+    plan.callouts.push({ text, tone: 'power' });
+    plan.sounds.push({ name: 'powerup', delayMs: 180 });
+  }
+  if (event.overflow > 0) {
+    plan.callouts.push({ text: 'Çanta dolu', tone: 'line' });
   }
 
   if (event.combo >= 2) {

@@ -2,9 +2,11 @@
 import {
   COLS, ROWS, PIECE_TYPES, collides, drawFromBag, getShape, hardDrop, holdPiece,
   moveHorizontal, newGame, rotate, spawnPiece, tick, cellValue, getGhost, getDropInterval,
-  LOCK_DELAY_MS, MAX_LOCK_RESETS, LINES_PER_LEVEL, MIN_DROP_MS, MIN_LOCK_DELAY_MS, getLockDelay, levelForLines, MODE_CONFIG, linesPerLevel,
+  LOCK_DELAY_MS, MAX_LOCK_RESETS, LINES_PER_LEVEL, MIN_DROP_MS, MIN_LOCK_DELAY_MS, getLockDelay, levelForLines, MODE_CONFIG, linesPerLevel, activatePower, markCell, emptyMarks,
   type GameState, type PieceType,
 } from './logic';
+import { MAX_POWERS, SLOW_FACTOR, SLOW_MAX_MS, SLOW_MS, pickKind, rotateMark, shouldMark } from './powers';
+import type { PowerKind } from './powers';
 
 let passed = 0;
 function check(name: string, ok: boolean) {
@@ -157,6 +159,182 @@ function check(name: string, ok: boolean) {
   const lv2n: GameState = { ...newGame(Math.random, 'normal'), level: 2 };
   check('Hardcore 2. seviyede 690 ms\'de parça iner', tick(lv2h, 690).current.y === lv2h.current.y + 1);
   check('Normal 2. seviyede aynı sürede parça inmez', tick(lv2n, 690).current.y === lv2n.current.y);
+}
+
+// 6d) Güçlendirmeler
+{
+  const fullRowExcept = (cols: number[]) => Array(COLS).fill(1).map((v, c) => (cols.includes(c) ? 0 : v));
+  let rngCalls = 0;
+  const counting = () => { rngCalls++; return Math.random(); };
+
+  // Klasik oyun: güçlendirme yok, rastgelelik aynı
+  {
+    let g: GameState = newGame(counting);
+    rngCalls = 0;
+    for (let i = 0; i < 6; i++) { g = hardDrop({ ...g, board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)) }, counting); }
+    check('Klasik oyunda özel blok, güç ve çanta yok', g.pmark === null && g.powers.length === 0 && g.marks.every((r) => r.every((m) => m === null)) && g.powerups === false);
+    check('Klasik oyunda rastgelelik yalnızca torba için kullanılır (parça başına en çok 1 çağrı)', rngCalls <= 6 * 7);
+  }
+
+  // Özel blok konumu parçayla birlikte döner
+  {
+    let allValid = true;
+    for (const type of PIECE_TYPES) {
+      const base = getShape(type, 0);
+      const n = base.length;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (!base[r][c]) continue;
+        const seen = new Set<string>();
+        for (let rot = 0; rot < 4; rot++) {
+          const [rr, cc] = rotateMark(r, c, n, rot);
+          if (!getShape(type, rot)[rr][cc]) allValid = false;
+          seen.add(rr + ',' + cc);
+        }
+      }
+      // her döndürmede tüm dolu hücrelerin kümesi, döndürülmüş işaretlerin kümesiyle aynı
+      for (let rot = 0; rot < 4; rot++) {
+        const rotated = new Set<string>();
+        base.forEach((row, r) => row.forEach((v, c) => { if (v) rotated.add(rotateMark(r, c, n, rot).join(',')); }));
+        const actual = new Set<string>();
+        getShape(type, rot).forEach((row, r) => row.forEach((v, c) => { if (v) actual.add(r + ',' + c); }));
+        if (rotated.size !== actual.size || [...rotated].some((k) => !actual.has(k))) allValid = false;
+      }
+    }
+    check('Özel blok her parçada, her döndürmede dolu bir hücrede kalır', allValid);
+    const t = { type: 'T' as PieceType, rot: 0, x: 3, y: 5 };
+    const m = { kind: 'bomb' as PowerKind, r: 0, c: 1 };
+    const [r0, c0] = markCell(t, m);
+    check('markCell: parçanın konumuna göre tahta koordinatı', r0 === 5 && c0 === 4);
+    const [r1, c1] = markCell({ ...t, rot: 1 }, m);
+    check('markCell: döndürünce aynı blok izlenir (T: üst orta -> sağ orta)', r1 === 6 && c1 === 5);
+  }
+
+  // Sıklık ve tür seçimi
+  {
+    check('Özel blok: ilk 5 parçada asla çıkmaz', [0, 1, 2, 3, 4].every((n) => !shouldMark(n, () => 0)));
+    check('Özel blok: 14. parçada kesin çıkar', shouldMark(14, () => 0.99) && shouldMark(30, () => 0.99));
+    check('Özel blok: arada %12 şansla çıkar', shouldMark(6, () => 0.05) && !shouldMark(6, () => 0.5));
+    const dist: Record<string, number> = {};
+    for (let i = 0; i < 1000; i++) { const k = pickKind(() => i / 1000); dist[k] = (dist[k] ?? 0) + 1; }
+    check('Güç türü ağırlıkları: bomba %30, yavaşlat %30, lazer %20, joker %20', dist.bomb === 300 && dist.slow === 300 && dist.laser === 200 && dist.joker === 200);
+  }
+
+  // Doğuşta özel blok
+  {
+    const a = hardDrop({ ...newGame(Math.random, 'normal', true), sinceMark: 14 }, () => 0.5);
+    check('Güçlendirmeli oyunda sıra gelince yeni parça özel blok taşır', a.pmark !== null && a.sinceMark === 0);
+    const b = hardDrop({ ...newGame(Math.random, 'normal', true), sinceMark: 0 }, () => 0.5);
+    check('Çok erken özel blok çıkmaz, sayaç artar', b.pmark === null && b.sinceMark === 1);
+    check('Özel blok parçanın dolu bir hücresindedir', (() => {
+      const mk = a.pmark!;
+      return !!getShape(a.current.type, 0)[mk.r][mk.c];
+    })());
+  }
+
+  // Özel blok tahtaya yazılır; satır silinince kazanılır
+  {
+    let g: GameState = { ...newGame(Math.random, 'normal', true), sinceMark: 0 };
+    g.board[ROWS - 1] = fullRowExcept([0, 1, 2, 3]);
+    g.marks[ROWS - 1][8] = 'laser';
+    g = hardDrop({ ...g, current: { ...spawnPiece('I'), x: 0 }, next: 'O' }, () => 0.5);
+    check('Özel bloklu satır silinince güç çantaya girer', g.lines === 1 && g.powers.length === 1 && g.powers[0] === 'laser' && g.event?.collected[0] === 'laser');
+    check('Silinen satırın özel bloğu tahtada kalmaz', g.marks.every((r) => r.every((m) => m === null)));
+
+    // Parçadaki özel blok yerleşince tahtada görünür ve satırla birlikte aşağı kayar
+    let h: GameState = { ...newGame(Math.random, 'normal', true), sinceMark: 0 };
+    h = { ...h, current: { type: 'O', rot: 0, x: 0, y: 0 }, pmark: { kind: 'slow', r: 1, c: 1 }, next: 'T' };
+    h = hardDrop(h, () => 0.5);
+    check('Parçadaki özel blok yerleşince tahtaya işlenir', h.marks[ROWS - 1][1] === 'slow' && h.marks[ROWS - 1][0] === null && h.pmark === null);
+
+    // Çanta doluyken fazla güç kaybolur ve bildirilir
+    let f: GameState = { ...newGame(Math.random, 'normal', true), powers: ['bomb', 'slow', 'joker'] };
+    f.board[ROWS - 1] = fullRowExcept([0, 1, 2, 3]);
+    f.marks[ROWS - 1][9] = 'laser';
+    f = hardDrop({ ...f, current: { ...spawnPiece('I'), x: 0 }, next: 'O' }, () => 0.5);
+    check('Çanta dolunca yeni güç kazanılmaz, taşan sayılır', f.powers.length === MAX_POWERS && f.event?.overflow === 1 && f.event.collected.length === 0);
+
+    // Üst üste iki özel blok: ikisi de kazanılır (yer varsa)
+    let two: GameState = { ...newGame(Math.random, 'normal', true), powers: [] };
+    two.board[ROWS - 1] = fullRowExcept([0, 1, 2, 3]);
+    two.marks[ROWS - 1][7] = 'bomb';
+    two.marks[ROWS - 1][9] = 'joker';
+    two = hardDrop({ ...two, current: { ...spawnPiece('I'), x: 0 }, next: 'O' }, () => 0.5);
+    check('Bir satırdaki iki özel bloğun ikisi de kazanılır', two.powers.length === 2 && two.powers.includes('bomb') && two.powers.includes('joker'));
+  }
+
+  // Bomba
+  {
+    let g: GameState = { ...newGame(Math.random, 'normal', true), powers: ['bomb'], sinceMark: 0 };
+    g.board[ROWS - 1] = fullRowExcept([9]);
+    g.marks[ROWS - 1][4] = 'slow';
+    const armed = activatePower(g, 0);
+    check('Bomba kullanılınca hazır olur, çantadan çıkar', armed.armedBomb && armed.powers.length === 0 && armed.event?.kind === 'power' && armed.event.used === 'bomb' && armed.event.popped.length === 0);
+    const armedWithSpare: GameState = { ...armed, powers: ['bomb'] };
+    check('Bomba zaten hazırken ikinci bomba harcanmaz', activatePower(armedWithSpare, 0) === armedWithSpare);
+
+    const boom = hardDrop({ ...armed, current: { type: 'O', rot: 0, x: 3, y: 0 }, next: 'T' }, () => 0.5);
+    check('Bomba: parçanın kendisi ve çevresindeki bloklar yok olur', boom.event?.popped.length === 8);
+    check('Bomba: alt satırda yalnızca patlama alanının dışı kalır', boom.board[ROWS - 1].map((v) => (v ? 1 : 0)).join('') === '1100001110');
+    check('Bomba: parça tahtada kalmaz', boom.board.slice(0, ROWS - 1).every((r) => r.every((v) => v === 0)));
+    check('Bomba: yok edilen özel blok kazanılır', boom.powers.includes('slow') && boom.event?.collected.includes('slow') === true);
+    check('Bomba: yok edilen blok başına 10 puan (+ hızlı düşürme puanı)', boom.score === 8 * 10 + 2 * 17);
+    check('Bomba kullanıldıktan sonra söner, olay kullanılan gücü bildirir', boom.armedBomb === false && boom.event?.used === 'bomb');
+  }
+
+  // Yavaşlat
+  {
+    const g: GameState = { ...newGame(Math.random, 'normal', true), powers: ['slow', 'slow', 'slow'] };
+    const a = activatePower(g, 0);
+    check('Yavaşlat: süre eklenir, çantadan çıkar', a.slowMs === SLOW_MS && a.powers.length === 2 && a.event?.used === 'slow');
+    const b = activatePower(activatePower(a, 0), 0);
+    check('Yavaşlat: süre üst sınırı aşmaz', b.slowMs === SLOW_MAX_MS && b.slowMs <= SLOW_MAX_MS);
+    const slowTick = tick(a, 1000);
+    const normalTick = tick({ ...g, powers: [] }, 1000);
+    check('Yavaşlatma açıkken 1. seviyede 1000 ms parçayı indirmez (800 x 2.5 ms)', slowTick.current.y === a.current.y && normalTick.current.y === g.current.y + 1);
+    check('Yavaşlatma süresi oyun zamanıyla azalır ve biter', tick(a, 5000).slowMs === SLOW_MS - 5000 && tick(a, SLOW_MS + 1).slowMs === 0);
+    check('Yavaşlatma bitince normal hıza döner', tick({ ...a, slowMs: 0 }, 850).current.y === a.current.y + 1 && SLOW_FACTOR === 2.5);
+  }
+
+  // Lazer
+  {
+    let g: GameState = { ...newGame(Math.random, 'normal', true), powers: ['laser'] };
+    check('Lazer: boş tahtada çalışmaz ve harcanmaz', activatePower(g, 0) === g);
+    g.board[ROWS - 1] = fullRowExcept([0]);
+    g.board[ROWS - 2] = fullRowExcept([0, 1, 2]);
+    g.marks[ROWS - 1][5] = 'joker';
+    g.marks[ROWS - 2][4] = 'bomb';
+    const z = activatePower(g, 0);
+    check('Lazer: en alttaki dolu satırı siler, üsttekiler iner', z.board[ROWS - 1].filter((v) => v !== 0).length === 7 && z.board[ROWS - 2].every((v) => v === 0));
+    check('Lazer: satırdaki özel blok kazanılır, üsttekinin özel bloğu da iner', z.powers.length === 1 && z.powers[0] === 'joker' && z.marks[ROWS - 1][4] === 'bomb');
+    check('Lazer: puan verir, satır/combo saymaz', z.score === 100 && z.lines === 0 && z.combo === 0 && z.event?.kind === 'power' && z.event.used === 'laser');
+    check('Lazer: olay silinen satırı bildirir', z.event?.rows[0] === ROWS - 1 && z.event.popped.length === 9);
+    const lowest = { ...g, board: g.board.map((r, i) => (i === ROWS - 1 ? Array(COLS).fill(0) : r.slice())) };
+    check('Lazer: alt satır boşsa en alttaki dolu satırı bulur', activatePower(lowest, 0).event?.rows[0] === ROWS - 2);
+  }
+
+  // Joker
+  {
+    const g: GameState = { ...newGame(Math.random, 'normal', true), powers: ['joker', 'bomb'], pmark: { kind: 'slow', r: 0, c: 0 } };
+    check('Joker: parça seçilmezse harcanmaz', activatePower(g, 0) === g);
+    const j = activatePower({ ...g, current: { ...g.current, x: 0, y: 7, rot: 2 } }, 0, 'I');
+    check('Joker: düşen parça seçilen parçayla değişir ve başa döner', j.current.type === 'I' && j.current.rot === 0 && j.current.y === -1 && j.pmark === null);
+    check('Joker: çantadan çıkar, olay bildirilir', j.powers.length === 1 && j.powers[0] === 'bomb' && j.event?.used === 'joker' && j.event.kind === 'power');
+  }
+
+  // Genel güvenlik
+  {
+    const g: GameState = { ...newGame(Math.random, 'normal', true), powers: ['bomb'] };
+    check('Boş yuva ya da geçersiz yuva hiçbir şey yapmaz', activatePower(g, 1) === g && activatePower(g, -1) === g);
+    check('Güçlendirme kapalıyken güç kullanılamaz', activatePower({ ...newGame(), powers: ['bomb'] }, 0).armedBomb === false);
+    check('Oyun bitince güç kullanılamaz', activatePower({ ...g, gameOver: true }, 0).armedBomb === false);
+    check('Tutulan parçanın özel bloğu geri gelir', (() => {
+      const mk = { kind: 'laser' as PowerKind, r: 0, c: 0 };
+      const mk2 = { kind: 'slow' as PowerKind, r: 0, c: 1 };
+      const h = holdPiece({ ...g, hold: 'T', holdMark: mk, pmark: mk2 }, () => 0.5);
+      return h.pmark === mk && h.holdMark === mk2 && h.hold === g.current.type && h.current.type === 'T';
+    })());
+    check('Tahtadaki özel blok haritası tahtayla aynı boyutta', emptyMarks().length === ROWS && emptyMarks()[0].length === COLS);
+  }
 }
 
 // 7) Hold: bir parçada yalnızca bir kez
