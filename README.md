@@ -79,7 +79,17 @@ Satır silince oyun artık daha canlı (Ayarlar'daki **Görsel efektler** anahta
 - **Her 5 satırda bir seviye atlanır** (eskiden 10). SEVİYE'nin altındaki yeşil çubuk bir sonraki seviyeye ne kadar kaldığını gösterir.
 - **Her seviye biraz daha zor:** parçalar her seviyede yaklaşık %8 daha hızlı düşer (1. seviye 800 ms, 5. seviye ~580 ms, 10. seviye ~380 ms, 20. seviye ~165 ms; en hızlısı 50 ms).
   Ayrıca parça yere değince kilitlenmeden önceki bekleme her seviyede 10 ms kısalır (500 ms'den en az 300 ms'ye).
-- Ayarlar `src/games/tetris/logic.ts` başında: `LINES_PER_LEVEL`, `getDropInterval`, `getLockDelay`. Testler `logic.test.ts` içinde.
+- Ayarlar `src/games/tetris/logic.ts` içinde: `MODE_CONFIG` (mod başına satır sayısı ve hızlanma), `getDropInterval`, `getLockDelay`. Testler `logic.test.ts` içinde.
+
+### Hardcore mod
+
+Tetris'te ⚙ Ayarlar → **Hardcore mod**:
+
+- **Her 2 satırda bir seviye** atlanır, **her seviyede oyun %15 hızlanır** (1. seviye 800 ms, 2. seviye 680 ms, 5. seviye ~420 ms, 10. seviye ~185 ms, 18. seviyeden sonra en hızlı 50 ms).
+- Anahtarı değiştirip Ayarlar'ı kapatınca oyun yeni modda baştan başlar; mod oyun boyunca değişmez. Ayar kaydedilir, sonraki oyunlar da o modda açılır.
+- Hardcore'da başlıkta **HARDCORE** rozeti, kırmızı tahta çerçevesi ve kırmızı seviye çubuğu görünür.
+- **Rekor modlara göre ayrı tutulur** (`tetris:best` normal, `tetris:best:hardcore` hardcore).
+- Seviyeler çok hızlı geldiği için hardcore'daki skor ve seviye, **skor ve seviye başarımlarına/görevlerine sayılmaz**. Satır sayısı ve Tetris sayısı her iki modda da sayılır.
 
 ## Sonsuz Mayın Tarlası
 

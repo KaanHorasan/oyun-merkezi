@@ -2,7 +2,7 @@
 import {
   COLS, ROWS, PIECE_TYPES, collides, drawFromBag, getShape, hardDrop, holdPiece,
   moveHorizontal, newGame, rotate, spawnPiece, tick, cellValue, getGhost, getDropInterval,
-  LOCK_DELAY_MS, MAX_LOCK_RESETS, LINES_PER_LEVEL, MIN_DROP_MS, MIN_LOCK_DELAY_MS, getLockDelay, levelForLines,
+  LOCK_DELAY_MS, MAX_LOCK_RESETS, LINES_PER_LEVEL, MIN_DROP_MS, MIN_LOCK_DELAY_MS, getLockDelay, levelForLines, MODE_CONFIG, linesPerLevel,
   type GameState, type PieceType,
 } from './logic';
 
@@ -116,6 +116,47 @@ function check(name: string, ok: boolean) {
   for (let r = ROWS - 4; r < ROWS; r++) two.board[r] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
   two = hardDrop({ ...two, current: { ...spawnPiece('I'), rot: 1, x: -2 }, next: 'O' });
   check('4 satırla seviye atlanınca seviye doğru hesaplanır', two.lines === 7 && two.level === 2 && two.event?.kind === 'levelup' && two.event.lines === 4);
+}
+
+// 6c) Hardcore mod: 2 satırda bir seviye, her seviyede %15 hızlanma
+{
+  check('Hardcore ayarları: 2 satır, %15 hızlanma', MODE_CONFIG.hardcore.linesPerLevel === 2 && MODE_CONFIG.hardcore.dropFactor === 0.85);
+  check('Normal mod ayarları değişmedi: 5 satır, %8', MODE_CONFIG.normal.linesPerLevel === 5 && MODE_CONFIG.normal.dropFactor === 0.92 && linesPerLevel() === 5);
+  check('Hardcore: satırdan seviye 0-1 -> 1, 2-3 -> 2, 4 -> 3', levelForLines(0, 'hardcore') === 1 && levelForLines(1, 'hardcore') === 1 && levelForLines(2, 'hardcore') === 2 && levelForLines(3, 'hardcore') === 2 && levelForLines(4, 'hardcore') === 3);
+  check('Hardcore: 1. seviye normalle aynı hızda (800 ms)', getDropInterval(1, 'hardcore') === 800 && getDropInterval(1) === 800);
+  check('Hardcore: 2. seviyede 680 ms (%15 daha hızlı)', getDropInterval(2, 'hardcore') === 680);
+
+  let exact15 = true;
+  for (let l = 2; l <= 12; l++) {
+    const ratio = getDropInterval(l, 'hardcore') / getDropInterval(l - 1, 'hardcore');
+    if (getDropInterval(l - 1, 'hardcore') > MIN_DROP_MS * 1.5 && (ratio < 0.845 || ratio > 0.855)) exact15 = false;
+  }
+  check('Hardcore: her seviye öncekinden %15 hızlı (sınıra kadar)', exact15);
+  check('Hardcore her seviyede normalden hızlı (2. seviyeden itibaren)', [2, 3, 5, 8, 12].every((l) => getDropInterval(l, 'hardcore') < getDropInterval(l, 'normal')));
+  check('Hardcore da alt sınırın altına inmez', getDropInterval(100, 'hardcore') === MIN_DROP_MS);
+
+  check('newGame varsayılan olarak normal', newGame().mode === 'normal');
+  const hc = newGame(Math.random, 'hardcore');
+  check('newGame hardcore modu başlatır, seviye 1', hc.mode === 'hardcore' && hc.level === 1 && hc.lines === 0);
+
+  // 2. satırda seviye atlar
+  let a: GameState = { ...hc, lines: 1 };
+  a.board[ROWS - 1] = Array(COLS).fill(1).map((v, c) => (c < 4 ? 0 : v));
+  a = hardDrop({ ...a, current: { ...spawnPiece('I'), x: 0 }, next: 'O' });
+  check('Hardcore: 2. satırda seviye 2 olur ve levelup olayı gelir', a.level === 2 && a.event?.kind === 'levelup');
+  check('Mod oyun boyunca korunur', a.mode === 'hardcore' && hardDrop(a).mode === 'hardcore' && tick(a, 50).mode === 'hardcore' && moveHorizontal(a, 1).mode === 'hardcore');
+
+  // 4 satır: 0 -> 4 satır = seviye 3 (iki seviye birden)
+  let b: GameState = { ...hc };
+  for (let r = ROWS - 4; r < ROWS; r++) b.board[r] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+  b = hardDrop({ ...b, current: { ...spawnPiece('I'), rot: 1, x: -2 }, next: 'O' });
+  check('Hardcore: 4 satırla iki seviye birden atlanır (seviye 3)', b.lines === 4 && b.level === 3);
+
+  // Yerçekimi gerçekten moda göre: 2. seviyede 690 ms hardcore'da 1 satır indirir, normalde indirmez
+  const lv2h: GameState = { ...newGame(Math.random, 'hardcore'), level: 2 };
+  const lv2n: GameState = { ...newGame(Math.random, 'normal'), level: 2 };
+  check('Hardcore 2. seviyede 690 ms\'de parça iner', tick(lv2h, 690).current.y === lv2h.current.y + 1);
+  check('Normal 2. seviyede aynı sürede parça inmez', tick(lv2n, 690).current.y === lv2n.current.y);
 }
 
 // 7) Hold: bir parçada yalnızca bir kez

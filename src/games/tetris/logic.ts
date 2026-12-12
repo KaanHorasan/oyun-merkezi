@@ -40,7 +40,12 @@ export type GameEvent = {
   hard: boolean;
 };
 
+/** normal: 5 satırda bir seviye, her seviyede ~%8 hızlanma. hardcore: 2 satırda bir seviye, her seviyede %15 hızlanma. */
+export type GameMode = 'normal' | 'hardcore';
+
 export type GameState = {
+  /** Oyun modu; oyun boyunca değişmez */
+  mode: GameMode;
   board: Board;
   current: Piece;
   next: PieceType;
@@ -221,10 +226,11 @@ function afterPlayerMove(state: GameState): GameState {
 
 // ---------- Oyun akışı ----------
 
-export function newGame(rng: Rng = Math.random): GameState {
+export function newGame(rng: Rng = Math.random, mode: GameMode = 'normal'): GameState {
   const first = drawFromBag([], rng);
   const second = drawFromBag(first.bag, rng);
   return {
+    mode,
     board: emptyBoard(),
     current: spawnPiece(first.type),
     next: second.type,
@@ -248,22 +254,33 @@ export function newGame(rng: Rng = Math.random): GameState {
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
-/** Her seviye için gereken satır sayısı (seviye atlamak kolay olsun diye küçük tutulur). */
-export const LINES_PER_LEVEL = 5;
+/** Modlara göre seviye ayarları */
+export const MODE_CONFIG: Record<GameMode, { linesPerLevel: number; dropFactor: number }> = {
+  // Seviye atlamak kolay; her seviyede yerçekimi aralığı 0.92 ile çarpılır (~%8 daha hızlı)
+  normal: { linesPerLevel: 5, dropFactor: 0.92 },
+  // Her 2 satırda bir seviye; her seviyede yerçekimi aralığı 0.85 ile çarpılır (%15 daha hızlı)
+  hardcore: { linesPerLevel: 2, dropFactor: 0.85 },
+};
+
+/** Normal moddaki seviye başına satır sayısı (eski kodla uyum için). */
+export const LINES_PER_LEVEL = MODE_CONFIG.normal.linesPerLevel;
+
+/** Bir seviye atlamak için gereken satır sayısı (moda göre). */
+export function linesPerLevel(mode: GameMode = 'normal'): number {
+  return MODE_CONFIG[mode].linesPerLevel;
+}
 
 /** Temizlenen toplam satır sayısına göre seviye (1'den başlar). */
-export function levelForLines(lines: number): number {
-  return Math.floor(lines / LINES_PER_LEVEL) + 1;
+export function levelForLines(lines: number, mode: GameMode = 'normal'): number {
+  return Math.floor(lines / MODE_CONFIG[mode].linesPerLevel) + 1;
 }
 
 /** Hızın en yüksek olduğu (en kısa) yerçekimi aralığı (ms). */
 export const MIN_DROP_MS = 50;
-/** Her seviyede yerçekimi aralığı bununla çarpılır: yaklaşık %8 daha hızlı, yani her seviye biraz daha zor. */
-const DROP_FACTOR = 0.92;
 
-/** Seviyeye göre bir satır düşme süresi (ms): 1. seviyede 800, sonra her seviyede %8 kısalır, en fazla MIN_DROP_MS'ye iner. */
-export function getDropInterval(level: number): number {
-  return Math.max(MIN_DROP_MS, Math.round(800 * Math.pow(DROP_FACTOR, Math.max(0, level - 1))));
+/** Seviyeye göre bir satır düşme süresi (ms): 1. seviyede 800, sonra her seviyede moda göre %8 (normal) ya da %15 (hardcore) kısalır, en fazla MIN_DROP_MS'ye iner. */
+export function getDropInterval(level: number, mode: GameMode = 'normal'): number {
+  return Math.max(MIN_DROP_MS, Math.round(800 * Math.pow(MODE_CONFIG[mode].dropFactor, Math.max(0, level - 1))));
 }
 
 /** Kilit gecikmesinin en kısa hâli (ms) */
@@ -318,7 +335,7 @@ export function softDrop(state: GameState): GameState {
 export function tick(state: GameState, dtMs: number, rng: Rng = Math.random): GameState {
   if (state.gameOver) return state;
 
-  const interval = getDropInterval(state.level);
+  const interval = getDropInterval(state.level, state.mode);
   let current = state.current;
   let dropAcc = state.dropAcc + dtMs;
   let lockAcc = state.lockAcc;
@@ -422,7 +439,7 @@ function lockPiece(state: GameState, rng: Rng, hard = false): GameState {
   const b2bState = cleared === 4 ? true : cleared > 0 ? false : state.b2b;
 
   const lines = state.lines + cleared;
-  const level = levelForLines(lines);
+  const level = levelForLines(lines, state.mode);
   const score = state.score + LINE_SCORES[cleared] * state.level;
 
   const piece = spawnPiece(state.next);

@@ -12,6 +12,8 @@ export type Settings = {
   ghost: boolean;
   /** Tetris: satır silince parlama, parçacık, konfeti, ekran sallanması ve yazılar */
   effects: boolean;
+  /** Tetris: hardcore mod (2 satırda bir seviye, her seviyede %15 hızlanma). Değişince oyun yeniden başlar. */
+  tetrisHardcore: boolean;
   showButtons: boolean;
   /** Satranç: seçili taşın yasal karelerini noktalarla göster */
   chessHints: boolean;
@@ -33,6 +35,7 @@ const DEFAULTS: Settings = {
   vibration: true,
   ghost: true,
   effects: true,
+  tetrisHardcore: false,
   showButtons: true,
   chessHints: true,
   chessAutoFlip: false,

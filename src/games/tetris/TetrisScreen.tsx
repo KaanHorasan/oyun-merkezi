@@ -7,7 +7,7 @@ import { haptic, playSound, rewindMusic, setMusic, setMusicVolume } from '@/lib/
 import { useBuiltInMusicAllowed } from '@/lib/musicLibrary';
 import type { HapticKind, SoundName } from '@/lib/feedback';
 import { record } from '@/lib/progress/progress';
-import { useSettings } from '@/lib/settings';
+import { useSettings, useSettingsReady } from '@/lib/settings';
 import { loadJSON, saveJSON } from '@/lib/storage';
 import type { GameProps } from '../types';
 import { COLORS } from './colors';
@@ -19,10 +19,10 @@ import {
   PIECE_TYPES,
   ROWS,
   getGhost,
-  LINES_PER_LEVEL,
   getShape,
   hardDrop,
   holdPiece,
+  linesPerLevel,
   moveHorizontal,
   newGame,
   pieceCells,
@@ -30,11 +30,12 @@ import {
   softDrop,
   tick,
 } from './logic';
-import type { GameEventKind, GameState, PieceType } from './logic';
+import type { GameEventKind, GameMode, GameState, PieceType } from './logic';
 
 const SIDE_WIDTH = 104;
 const TICK_MS = 40;
-const BEST_KEY = 'tetris:best';
+// Rekorlar moda göre ayrı tutulur (hardcore'da seviyeler hızlı geldiği için skorlar karışmasın)
+const bestKeyFor = (mode: GameMode) => (mode === 'hardcore' ? 'tetris:best:hardcore' : 'tetris:best');
 
 // Dokunmatik hareket ayarları
 const FLICK_VELOCITY = 1.1; // px/ms: bundan hızlı aşağı fırlatma = hızlı düşür
@@ -204,13 +205,26 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const gestureRef = useRef({ anchorX: 0, anchorY: 0, moved: false, start: 0 });
 
   // Rastgele başlangıç sunucu tarafı üretimiyle çakışmasın diye yüklendikten sonra kurulur.
+  // Mod ayarı okunana kadar oyun kurulmaz (yanlış modda başlayıp sıfırlanmasın).
+  const settingsReady = useSettingsReady();
+  const wantMode: GameMode = settings.tetrisHardcore ? 'hardcore' : 'normal';
   useEffect(() => {
-    setGame(newGame());
-    loadJSON<number>(BEST_KEY, 0).then((v) => {
+    if (settingsReady) setGame((g) => g ?? newGame(Math.random, wantMode));
+  }, [settingsReady, wantMode]);
+
+  // Rekor, oynanan moda göre yüklenir
+  const mode: GameMode = game?.mode ?? wantMode;
+  useEffect(() => {
+    let alive = true;
+    loadJSON<number>(bestKeyFor(mode), 0).then((v) => {
+      if (!alive) return;
       bestRef.current = v;
       setBest(v);
     });
-  }, []);
+    return () => {
+      alive = false;
+    };
+  }, [mode]);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -241,7 +255,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
 
   const restart = () => {
     rewindMusic('tetris');
-    setGame(newGame());
+    setGame(newGame(Math.random, wantMode));
     setPaused(false);
     setNewRecord(false);
   };
@@ -321,9 +335,9 @@ export default function TetrisScreen({ onExit }: GameProps) {
       bestRef.current = finalScore;
       setBest(finalScore);
       setNewRecord(true);
-      saveJSON(BEST_KEY, finalScore);
+      saveJSON(bestKeyFor(mode), finalScore);
     }
-  }, [isOver, finalScore]);
+  }, [isOver, finalScore, mode]);
 
   // Görev ve başarımlar için istatistikler (oyundaki kesin sayaçların farkları bildirilir)
   const statLines = game?.lines ?? 0;
@@ -341,12 +355,14 @@ export default function TetrisScreen({ onExit }: GameProps) {
     if (d > 0) record('tt.tetrises', d);
     prevStats.current.tetrises = statTetrises;
   }, [statTetrises]);
+  // Hardcore'da seviyeler çok hızlı geldiği için skor ve seviye başarımlarına yalnızca normal mod sayılır.
+  const countsForRecords = mode === 'normal';
   useEffect(() => {
-    if (statScore > 0) record('tt.bestScore', statScore);
-  }, [statScore]);
+    if (countsForRecords && statScore > 0) record('tt.bestScore', statScore);
+  }, [statScore, countsForRecords]);
   useEffect(() => {
-    if (statLevel > 1) record('tt.maxLevel', statLevel);
-  }, [statLevel]);
+    if (countsForRecords && statLevel > 1) record('tt.maxLevel', statLevel);
+  }, [statLevel, countsForRecords]);
   useEffect(() => {
     if (isOver) record('tt.games', 1);
   }, [isOver]);
@@ -454,6 +470,17 @@ export default function TetrisScreen({ onExit }: GameProps) {
     setPaused(true);
     setSettingsOpen(true);
   };
+  // Hardcore anahtarı değiştiyse oyun yeni modda baştan başlar (mod oyun boyunca sabittir).
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    if (game && game.mode !== wantMode) {
+      rewindMusic('tetris');
+      setGame(newGame(Math.random, wantMode));
+      setNewRecord(false);
+    }
+  };
+  const hardcore = mode === 'hardcore';
+  const lpl = linesPerLevel(mode);
 
   return (
     <SafeAreaView style={styles.container} onTouchStart={nudgeMusic}>
@@ -461,7 +488,14 @@ export default function TetrisScreen({ onExit }: GameProps) {
         <Pressable onPress={onExit} hitSlop={10}>
           <Text style={styles.headerBtn}>‹ Geri</Text>
         </Pressable>
-        <Text style={styles.title}>Tetris</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Tetris</Text>
+          {hardcore && (
+            <View style={styles.hardBadge}>
+              <Text style={styles.hardBadgeText}>HARDCORE</Text>
+            </View>
+          )}
+        </View>
         <View style={styles.headerRight}>
           <Pressable onPress={() => setPaused((p) => !p)} hitSlop={10} disabled={!game || game.gameOver}>
             <Text style={styles.headerBtn}>{paused ? '▶' : '⏸'}</Text>
@@ -475,7 +509,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
       <View style={[styles.playWrap, webNoTouch]} onLayout={onAreaLayout} {...pan.panHandlers}>
         {lines && (
           <View style={styles.playArea}>
-            <Animated.View style={[styles.boardFrame, shake.style]}>
+            <Animated.View style={[styles.boardFrame, hardcore && styles.boardFrameHard, shake.style]}>
               <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: '#141414' }}>
                 {lines.map((line, r) => (
                   <BoardRow key={r} line={line} cell={cell} />
@@ -513,7 +547,13 @@ export default function TetrisScreen({ onExit }: GameProps) {
               <Text style={styles.label}>SEVİYE</Text>
               <Text style={styles.value}>{game?.level ?? 1}</Text>
               <View style={styles.levelTrack}>
-                <View style={[styles.levelFill, { width: `${((game?.lines ?? 0) % LINES_PER_LEVEL) * (100 / LINES_PER_LEVEL)}%` }]} />
+                <View
+                  style={[
+                    styles.levelFill,
+                    hardcore && styles.levelFillHard,
+                    { width: `${((game?.lines ?? 0) % lpl) * (100 / lpl)}%` },
+                  ]}
+                />
               </View>
               <Text style={styles.label}>SIRADAKİ</Text>
               <MiniPiece type={game?.next ?? null} />
@@ -544,7 +584,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
           : 'Kaydır: hareket · Dokun: döndür · Aşağı fırlat: düşür · Yukarı fırlat: tut'}
       </Text>
 
-      {settingsOpen && <SettingsPanel ghost effects buttons onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsPanel ghost effects hardcore buttons onClose={closeSettings} />}
     </SafeAreaView>
   );
 }
@@ -563,6 +603,11 @@ const styles = StyleSheet.create({
   value: { color: '#fff', fontSize: 22, fontWeight: '700' },
   levelTrack: { height: 4, borderRadius: 2, backgroundColor: '#2a2a2a', marginTop: 4, overflow: 'hidden' },
   levelFill: { height: 4, borderRadius: 2, backgroundColor: '#4ade80' },
+  levelFillHard: { backgroundColor: '#f87171' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hardBadge: { backgroundColor: '#7f1d1d', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
+  hardBadgeText: { color: '#fecaca', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  boardFrameHard: { borderColor: '#dc2626' },
   miniBox: { height: 36, marginTop: 4, justifyContent: 'center' },
   overlay: {
     position: 'absolute',

@@ -9,6 +9,7 @@ type Props = {
   /** Oyuna özel seçenekler */
   ghost?: boolean;
   effects?: boolean;
+  hardcore?: boolean;
   buttons?: boolean;
   chess?: boolean;
 };
@@ -35,7 +36,14 @@ function Row({
   );
 }
 
-export default function SettingsPanel({ onClose, ghost = false, effects = false, buttons = false, chess = false }: Props) {
+export default function SettingsPanel({
+  onClose,
+  ghost = false,
+  effects = false,
+  hardcore = false,
+  buttons = false,
+  chess = false,
+}: Props) {
   const [settings, update] = useSettings();
 
   return (
@@ -77,6 +85,14 @@ export default function SettingsPanel({ onClose, ghost = false, effects = false,
             hint="Satır silince parlama, parçacık, ekran sallanması ve yazılar"
             value={settings.effects}
             onChange={(v) => update({ effects: v })}
+          />
+        )}
+        {hardcore && (
+          <Row
+            label="Hardcore mod"
+            hint="Her 2 satırda seviye atlar, her seviyede oyun %15 hızlanır. Rekor ayrı tutulur. Değiştirip kapatınca oyun yeniden başlar"
+            value={settings.tetrisHardcore}
+            onChange={(v) => update({ tetrisHardcore: v })}
           />
         )}
         {buttons && (
