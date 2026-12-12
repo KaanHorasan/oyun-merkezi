@@ -139,11 +139,11 @@ function makeConfetti(count: number, cell: number): Dot[] {
 }
 
 const TONE_COLOR: Record<CalloutTone, string> = {
-  tetris: '#22d3ee',
-  line: '#ffffff',
-  combo: '#facc15',
-  b2b: '#f472b6',
-  level: '#4ade80',
+  tetris: '#00f0ff',
+  line: '#e8f4ff',
+  combo: '#ffe600',
+  b2b: '#ff2d9a',
+  level: '#39ff88',
 };
 
 const Piece = memo(function Piece({ dot, p, range, fadeFrom }: { dot: Dot; p: Animated.Value; range: [number, number]; fadeFrom: number }) {

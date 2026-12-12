@@ -10,7 +10,10 @@ import { record } from '@/lib/progress/progress';
 import { useSettings, useSettingsReady } from '@/lib/settings';
 import { loadJSON, saveJSON } from '@/lib/storage';
 import type { GameProps } from '../types';
-import { COLORS } from './colors';
+import { COLORS, glow, rgba } from './colors';
+import { NeonCell } from './NeonCell';
+import type { CellKind } from './NeonCell';
+import { MONO, NEON } from './theme';
 import { planEffects } from './effects';
 import { EffectsLayer, useReduceMotion, useShake } from './TetrisEffects';
 import type { FxBurst } from './TetrisEffects';
@@ -67,9 +70,11 @@ const webNoTouch: ViewStyle | undefined =
 
 /**
  * Tahta + hayalet + aktif parçayı satır satır metne çevirir:
- * '.' boş, büyük harf dolu hücre, küçük harf hayalet parça.
+ * '.' boş · büyük harf (I O T S Z J L) yerleşmiş blok · küçük harf hayalet parça · A-G düşen (aktif) parça.
  * (Satırlar metin olduğu için değişmeyen satırlar yeniden çizilmez.)
  */
+const ACTIVE_CHARS = 'ABCDEFG';
+
 function buildDisplay(game: GameState, showGhost: boolean): string[] {
   const grid: string[][] = game.board.map((row) => row.map((v) => (v === 0 ? '.' : PIECE_TYPES[v - 1])));
   if (showGhost && !game.gameOver) {
@@ -77,64 +82,94 @@ function buildDisplay(game: GameState, showGhost: boolean): string[] {
       if (r >= 0 && r < ROWS && grid[r][c] === '.') grid[r][c] = game.current.type.toLowerCase();
     }
   }
+  const activeChar = ACTIVE_CHARS[PIECE_TYPES.indexOf(game.current.type)];
   for (const [r, c] of pieceCells(game.current)) {
-    if (r >= 0 && r < ROWS) grid[r][c] = game.current.type;
+    if (r >= 0 && r < ROWS) grid[r][c] = activeChar;
   }
   return grid.map((row) => row.join(''));
 }
 
-const BoardRow = memo(function BoardRow({ line, cell }: { line: string; cell: number }) {
+function decode(ch: string): { type: PieceType; kind: CellKind } | null {
+  if (ch === '.') return null;
+  const active = ACTIVE_CHARS.indexOf(ch);
+  if (active >= 0) return { type: PIECE_TYPES[active], kind: 'active' };
+  if (ch === ch.toLowerCase()) return { type: ch.toUpperCase() as PieceType, kind: 'ghost' };
+  return { type: ch as PieceType, kind: 'locked' };
+}
+
+const BoardRow = memo(function BoardRow({ line, cell, withGlow }: { line: string; cell: number; withGlow: boolean }) {
   return (
     <View style={{ flexDirection: 'row' }}>
       {line.split('').map((ch, i) => {
-        if (ch === '.') {
+        const d = decode(ch);
+        if (!d) {
+          // Boş hücre: ızgara çizgisi yerine küçük bir nokta (nokta matris ekran havası)
           return (
-            <View
-              key={i}
-              style={{ width: cell, height: cell, borderWidth: 0.5, borderColor: '#1f1f1f' }}
-            />
+            <View key={i} style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 2, height: 2, borderRadius: 1, backgroundColor: NEON.dot }} />
+            </View>
           );
         }
-        const ghost = ch === ch.toLowerCase();
-        const color = COLORS[ch.toUpperCase() as PieceType];
-        return (
-          <View
-            key={i}
-            style={{
-              width: cell,
-              height: cell,
-              borderWidth: 1,
-              borderColor: ghost ? color : 'rgba(255,255,255,0.25)',
-              backgroundColor: ghost ? 'transparent' : color,
-              opacity: ghost ? 0.45 : 1,
-            }}
-          />
-        );
+        return <NeonCell key={i} color={COLORS[d.type]} size={cell} kind={d.kind} withGlow={withGlow} />;
       })}
     </View>
   );
 });
 
-function MiniPiece({ type }: { type: PieceType | null }) {
-  const size = 14;
+/** Yan paneldeki ışıklı bilgi kartı (etiket + değer). */
+function StatCard({ label, value, color = NEON.text, children }: { label: string; value: number | string; color?: string; children?: React.ReactNode }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>{label}</Text>
+      <Text
+        style={[styles.cardValue, { color, textShadowColor: rgba(color, 0.55) }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+      >
+        {value}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/** Sıradaki / tutulan parça kartı: parça neon hücrelerle çizilir. */
+function PieceCard({ label, type, withGlow }: { label: string; type: PieceType | null; withGlow: boolean }) {
+  const size = 13;
   const rows = type ? getShape(type, 0).filter((r) => r.some(Boolean)) : [];
   return (
-    <View style={styles.miniBox}>
-      {rows.map((row, r) => (
-        <View key={r} style={{ flexDirection: 'row' }}>
-          {row.map((filled, c) => (
-            <View
-              key={c}
-              style={{
-                width: size,
-                height: size,
-                backgroundColor: filled && type ? COLORS[type] : 'transparent',
-              }}
-            />
-          ))}
-        </View>
-      ))}
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>{label}</Text>
+      <View style={styles.pieceBox}>
+        {rows.map((row, r) => (
+          <View key={r} style={{ flexDirection: 'row' }}>
+            {row.map((filled, c) =>
+              filled && type ? (
+                <NeonCell key={c} color={COLORS[type]} size={size} kind="locked" withGlow={withGlow} />
+              ) : (
+                <View key={c} style={{ width: size, height: size }} />
+              ),
+            )}
+          </View>
+        ))}
+      </View>
     </View>
+  );
+}
+
+/** Tahtanın dört köşesindeki ışıklı "HUD" köşelikleri. */
+function Corners({ color }: { color: string }) {
+  const base = { position: 'absolute', width: 14, height: 14, borderColor: color, pointerEvents: 'none' } as const;
+  const w = 2;
+  const o = -4;
+  return (
+    <>
+      <View style={[base, { top: o, left: o, borderTopWidth: w, borderLeftWidth: w, borderTopLeftRadius: 8 }]} />
+      <View style={[base, { top: o, right: o, borderTopWidth: w, borderRightWidth: w, borderTopRightRadius: 8 }]} />
+      <View style={[base, { bottom: o, left: o, borderBottomWidth: w, borderLeftWidth: w, borderBottomLeftRadius: 8 }]} />
+      <View style={[base, { bottom: o, right: o, borderBottomWidth: w, borderRightWidth: w, borderBottomRightRadius: 8 }]} />
+    </>
   );
 }
 
@@ -142,11 +177,14 @@ function RepeatButton({
   label,
   onPress,
   repeat = false,
+  accent = NEON.cyan,
   style,
 }: {
   label: string;
   onPress: () => void;
   repeat?: boolean;
+  /** Butonun neon rengi */
+  accent?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const delayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -174,9 +212,14 @@ function RepeatButton({
     <Pressable
       onPressIn={start}
       onPressOut={stop}
-      style={({ pressed }) => [styles.btn, style, pressed && styles.btnPressed]}
+      style={({ pressed }) => [
+        styles.btn,
+        { borderColor: rgba(accent, 0.5), backgroundColor: rgba(accent, 0.07) },
+        style,
+        pressed && { backgroundColor: rgba(accent, 0.24), borderColor: accent, boxShadow: glow(accent, 16, 0.6) },
+      ]}
     >
-      <Text style={styles.btnText} selectable={false}>
+      <Text style={[styles.btnText, { color: accent }]} selectable={false}>
         {label}
       </Text>
     </Pressable>
@@ -481,15 +524,18 @@ export default function TetrisScreen({ onExit }: GameProps) {
   };
   const hardcore = mode === 'hardcore';
   const lpl = linesPerLevel(mode);
+  // Yığın tahtanın üst 6 satırına çıkınca çerçeve kırmızıya döner (tehlike uyarısı)
+  const danger = !!game && !game.gameOver && game.board.slice(0, 6).some((row) => row.some((v) => v !== 0));
+  const frameColor = danger ? NEON.danger : hardcore ? NEON.magenta : NEON.cyan;
 
   return (
     <SafeAreaView style={styles.container} onTouchStart={nudgeMusic}>
       <View style={styles.header}>
         <Pressable onPress={onExit} hitSlop={10}>
-          <Text style={styles.headerBtn}>‹ Geri</Text>
+          <Text style={styles.backBtn}>‹ GERİ</Text>
         </Pressable>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>Tetris</Text>
+          <Text style={[styles.title, hardcore && styles.titleHard]}>TETRİS</Text>
           {hardcore && (
             <View style={styles.hardBadge}>
               <Text style={styles.hardBadgeText}>HARDCORE</Text>
@@ -497,11 +543,16 @@ export default function TetrisScreen({ onExit }: GameProps) {
           )}
         </View>
         <View style={styles.headerRight}>
-          <Pressable onPress={() => setPaused((p) => !p)} hitSlop={10} disabled={!game || game.gameOver}>
-            <Text style={styles.headerBtn}>{paused ? '▶' : '⏸'}</Text>
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => setPaused((p) => !p)}
+            hitSlop={6}
+            disabled={!game || game.gameOver}
+          >
+            <Text style={styles.iconText}>{paused ? '▶' : '⏸'}</Text>
           </Pressable>
-          <Pressable onPress={openSettings} hitSlop={10}>
-            <Text style={styles.headerBtn}>⚙</Text>
+          <Pressable style={styles.iconBtn} onPress={openSettings} hitSlop={6}>
+            <Text style={styles.iconText}>⚙</Text>
           </Pressable>
         </View>
       </View>
@@ -509,28 +560,38 @@ export default function TetrisScreen({ onExit }: GameProps) {
       <View style={[styles.playWrap, webNoTouch]} onLayout={onAreaLayout} {...pan.panHandlers}>
         {lines && (
           <View style={styles.playArea}>
-            <Animated.View style={[styles.boardFrame, hardcore && styles.boardFrameHard, shake.style]}>
-              <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: '#141414' }}>
+            <Animated.View
+              style={[
+                styles.boardFrame,
+                {
+                  borderColor: frameColor,
+                  boxShadow: `${glow(frameColor, danger ? 30 : 22, danger ? 0.75 : 0.42)}, inset 0 0 18px ${rgba(frameColor, 0.14)}`,
+                },
+                shake.style,
+              ]}
+            >
+              <Corners color={frameColor} />
+              <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: NEON.board, borderRadius: 7, overflow: 'hidden' }}>
                 {lines.map((line, r) => (
-                  <BoardRow key={r} line={line} cell={cell} />
+                  <BoardRow key={r} line={line} cell={cell} withGlow={settings.effects} />
                 ))}
                 <EffectsLayer burst={burst} cell={cell} />
 
                 {game?.gameOver && (
                   <View style={styles.overlay}>
-                    <Text style={styles.overlayTitle}>Oyun bitti</Text>
-                    <Text style={styles.overlayText}>Skor: {game.score}</Text>
-                    {newRecord && <Text style={styles.record}>🏆 Yeni rekor!</Text>}
+                    <Text style={[styles.overlayTitle, { color: NEON.pink, textShadowColor: rgba(NEON.pink, 0.7) }]}>OYUN BİTTİ</Text>
+                    <Text style={styles.overlayText}>SKOR {game.score}</Text>
+                    {newRecord && <Text style={styles.record}>★ YENİ REKOR ★</Text>}
                     <Pressable style={styles.overlayBtn} onPress={restart}>
-                      <Text style={styles.btnText}>Tekrar oyna</Text>
+                      <Text style={styles.overlayBtnText}>TEKRAR OYNA</Text>
                     </Pressable>
                   </View>
                 )}
                 {paused && !game?.gameOver && !settingsOpen && (
                   <View style={styles.overlay}>
-                    <Text style={styles.overlayTitle}>Duraklatıldı</Text>
+                    <Text style={styles.overlayTitle}>DURAKLATILDI</Text>
                     <Pressable style={styles.overlayBtn} onPress={() => setPaused(false)}>
-                      <Text style={styles.btnText}>Devam</Text>
+                      <Text style={styles.overlayBtnText}>DEVAM</Text>
                     </Pressable>
                   </View>
                 )}
@@ -538,27 +599,25 @@ export default function TetrisScreen({ onExit }: GameProps) {
             </Animated.View>
 
             <View style={styles.side}>
-              <Text style={styles.label}>SKOR</Text>
-              <Text style={styles.value}>{game?.score ?? 0}</Text>
-              <Text style={styles.label}>REKOR</Text>
-              <Text style={styles.value}>{Math.max(best, game?.score ?? 0)}</Text>
-              <Text style={styles.label}>SATIR</Text>
-              <Text style={styles.value}>{game?.lines ?? 0}</Text>
-              <Text style={styles.label}>SEVİYE</Text>
-              <Text style={styles.value}>{game?.level ?? 1}</Text>
-              <View style={styles.levelTrack}>
-                <View
-                  style={[
-                    styles.levelFill,
-                    hardcore && styles.levelFillHard,
-                    { width: `${((game?.lines ?? 0) % lpl) * (100 / lpl)}%` },
-                  ]}
-                />
-              </View>
-              <Text style={styles.label}>SIRADAKİ</Text>
-              <MiniPiece type={game?.next ?? null} />
-              <Text style={styles.label}>TUT</Text>
-              <MiniPiece type={game?.hold ?? null} />
+              <StatCard label="SKOR" value={game?.score ?? 0} color={NEON.cyan} />
+              <StatCard label="REKOR" value={Math.max(best, game?.score ?? 0)} color={NEON.amber} />
+              <StatCard label="SATIR" value={game?.lines ?? 0} />
+              <StatCard label="SEVİYE" value={game?.level ?? 1} color={hardcore ? NEON.magenta : NEON.green}>
+                <View style={styles.levelTrack}>
+                  <View
+                    style={[
+                      styles.levelFill,
+                      {
+                        width: `${((game?.lines ?? 0) % lpl) * (100 / lpl)}%`,
+                        backgroundColor: hardcore ? NEON.magenta : NEON.green,
+                        boxShadow: glow(hardcore ? NEON.magenta : NEON.green, 8, 0.9),
+                      },
+                    ]}
+                  />
+                </View>
+              </StatCard>
+              <PieceCard label="SIRADAKİ" type={game?.next ?? null} withGlow={settings.effects} />
+              <PieceCard label="TUT" type={game?.hold ?? null} withGlow={settings.effects} />
             </View>
           </View>
         )}
@@ -572,9 +631,9 @@ export default function TetrisScreen({ onExit }: GameProps) {
             <RepeatButton label="▶" repeat onPress={() => act((s) => moveHorizontal(s, 1))} />
           </View>
           <View style={styles.controlRow}>
-            <RepeatButton label="↻ Döndür" onPress={() => act((s) => rotate(s, 1))} />
-            <RepeatButton label="⤓ Düşür" onPress={() => act((s) => hardDrop(s))} />
-            <RepeatButton label="⇄ Tut" onPress={() => act((s) => holdPiece(s))} />
+            <RepeatButton label="↻ Döndür" accent={NEON.violet} onPress={() => act((s) => rotate(s, 1))} />
+            <RepeatButton label="⤓ Düşür" accent={NEON.pink} onPress={() => act((s) => hardDrop(s))} />
+            <RepeatButton label="⇄ Tut" accent={NEON.amber} onPress={() => act((s) => holdPiece(s))} />
           </View>
         </View>
       )}
@@ -590,44 +649,111 @@ export default function TetrisScreen({ onExit }: GameProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111', paddingHorizontal: 20 },
+  container: { flex: 1, backgroundColor: NEON.bg, backgroundImage: NEON.bgGradient, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
-  headerRight: { flexDirection: 'row', gap: 18 },
-  headerBtn: { color: '#ddd', fontSize: 18 },
-  title: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  playWrap: { flex: 1 },
-  playArea: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 4 },
-  boardFrame: { borderWidth: 2, borderColor: '#444', borderRadius: 4, backgroundColor: '#141414' },
-  side: { width: SIDE_WIDTH },
-  label: { color: '#888', fontSize: 11, letterSpacing: 1, marginTop: 8 },
-  value: { color: '#fff', fontSize: 22, fontWeight: '700' },
-  levelTrack: { height: 4, borderRadius: 2, backgroundColor: '#2a2a2a', marginTop: 4, overflow: 'hidden' },
-  levelFill: { height: 4, borderRadius: 2, backgroundColor: '#4ade80' },
-  levelFillHard: { backgroundColor: '#f87171' },
+  headerRight: { flexDirection: 'row', gap: 10 },
+  backBtn: { color: NEON.dim, fontSize: 13, fontWeight: '700', letterSpacing: 1.5, fontFamily: MONO },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: rgba(NEON.cyan, 0.35),
+    backgroundColor: rgba(NEON.cyan, 0.06),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconText: { color: NEON.cyan, fontSize: 16 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hardBadge: { backgroundColor: '#7f1d1d', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  hardBadgeText: { color: '#fecaca', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  boardFrameHard: { borderColor: '#dc2626' },
-  miniBox: { height: 36, marginTop: 4, justifyContent: 'center' },
+  title: {
+    color: NEON.cyan,
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: 5,
+    fontFamily: MONO,
+    textShadowColor: rgba(NEON.cyan, 0.8),
+    textShadowRadius: 12,
+    textShadowOffset: { width: 0, height: 0 },
+  },
+  titleHard: { color: NEON.magenta, textShadowColor: rgba(NEON.magenta, 0.8) },
+  hardBadge: {
+    borderWidth: 1,
+    borderColor: NEON.magenta,
+    backgroundColor: rgba(NEON.magenta, 0.14),
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  hardBadgeText: { color: NEON.magenta, fontSize: 9, fontWeight: '800', letterSpacing: 1.2, fontFamily: MONO },
+  playWrap: { flex: 1 },
+  playArea: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 6 },
+  boardFrame: { borderWidth: 1.5, borderRadius: 10, padding: 3, backgroundColor: NEON.board },
+  side: { width: SIDE_WIDTH, gap: 6 },
+  card: {
+    borderWidth: 1,
+    borderColor: rgba(NEON.cyan, 0.2),
+    backgroundColor: NEON.panel,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  cardLabel: { color: NEON.dim, fontSize: 9, fontWeight: '700', letterSpacing: 1.6, fontFamily: MONO },
+  cardValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    fontFamily: MONO,
+    marginTop: 1,
+    textShadowRadius: 9,
+    textShadowOffset: { width: 0, height: 0 },
+  },
+  levelTrack: { height: 4, borderRadius: 2, backgroundColor: rgba(NEON.cyan, 0.12), marginTop: 5, overflow: 'visible' },
+  levelFill: { height: 4, borderRadius: 2 },
+  pieceBox: { height: 30, marginTop: 4, justifyContent: 'center', alignItems: 'flex-start' },
   overlay: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: 'rgba(3,3,12,0.86)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 12,
   },
-  overlayTitle: { color: '#fff', fontSize: 24, fontWeight: '700' },
-  overlayText: { color: '#ddd', fontSize: 18 },
-  record: { color: '#facc15', fontSize: 18, fontWeight: '700' },
-  overlayBtn: { backgroundColor: '#2563eb', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 10 },
+  overlayTitle: {
+    color: NEON.cyan,
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: 3,
+    fontFamily: MONO,
+    textShadowColor: rgba(NEON.cyan, 0.7),
+    textShadowRadius: 14,
+    textShadowOffset: { width: 0, height: 0 },
+  },
+  overlayText: { color: NEON.text, fontSize: 16, letterSpacing: 2, fontFamily: MONO },
+  record: {
+    color: NEON.amber,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 2,
+    fontFamily: MONO,
+    textShadowColor: rgba(NEON.amber, 0.7),
+    textShadowRadius: 10,
+    textShadowOffset: { width: 0, height: 0 },
+  },
+  overlayBtn: {
+    borderWidth: 1.5,
+    borderColor: NEON.cyan,
+    backgroundColor: rgba(NEON.cyan, 0.12),
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 12,
+    boxShadow: glow(NEON.cyan, 16, 0.4),
+  },
+  overlayBtnText: { color: NEON.cyan, fontSize: 14, fontWeight: '800', letterSpacing: 2, fontFamily: MONO },
   controls: { marginTop: 8, gap: 10 },
   controlRow: { flexDirection: 'row', gap: 10 },
-  btn: { flex: 1, backgroundColor: '#2a2a2a', paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
-  btnPressed: { backgroundColor: '#444' },
-  btnText: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  hint: { color: '#666', fontSize: 11, textAlign: 'center', marginTop: 8, marginBottom: 4 },
+  btn: { flex: 1, borderWidth: 1.5, paddingVertical: 15, borderRadius: 14, alignItems: 'center' },
+  btnText: { fontSize: 16, fontWeight: '700' },
+  hint: { color: NEON.faint, fontSize: 11, textAlign: 'center', marginTop: 8, marginBottom: 4 },
 });

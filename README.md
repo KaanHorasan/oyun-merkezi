@@ -91,6 +91,17 @@ Tetris'te ⚙ Ayarlar → **Hardcore mod**:
 - **Rekor modlara göre ayrı tutulur** (`tetris:best` normal, `tetris:best:hardcore` hardcore).
 - Seviyeler çok hızlı geldiği için hardcore'daki skor ve seviye, **skor ve seviye başarımlarına/görevlerine sayılmaz**. Satır sayısı ve Tetris sayısı her iki modda da sayılır.
 
+## Tetris neon tasarımı
+
+Tetris ekranı "neon tüp" temasıyla yeniden çizildi (`src/games/tetris/theme.ts`, `NeonCell.tsx`, `colors.ts`):
+
+- **Bloklar:** koyu, yarı saydam iç + parlayan renkli kenar + ortada ışıklı çekirdek. Düşen parça daha parlak ve beyaz çekirdekli, iniş yeri (hayalet) kesik çizgili kontur.
+- **Tahta:** nokta matris zemin, ışıklı çerçeve ve köşe işaretleri. **Yığın üst 6 satıra çıkınca çerçeve kırmızıya döner** (tehlike uyarısı). Hardcore'da çerçeve eflatun-pembe.
+- **Yan panel:** ışıklı bilgi kartları (skor, rekor, satır, seviye + ilerleme çubuğu, sıradaki, tutulan). Sayılar tek aralıklı "dijital ekran" yazı tipiyle.
+- **Butonlar:** yönler camgöbeği, Döndür mor, Düşür pembe, Tut sarı; basınca parlar.
+- Işıma (boxShadow) **Ayarlar > Görsel efektler** kapalıyken çizilmez, yavaş telefonlarda kapatılabilir.
+- Parça renkleri `colors.ts` içinde; efektler (parçacık, konfeti) de aynı neon renkleri kullanır.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.
