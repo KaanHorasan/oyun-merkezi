@@ -91,16 +91,23 @@ Tetris'te ⚙ Ayarlar → **Hardcore mod**:
 - **Rekor modlara göre ayrı tutulur** (`tetris:best` normal, `tetris:best:hardcore` hardcore).
 - Seviyeler çok hızlı geldiği için hardcore'daki skor ve seviye, **skor ve seviye başarımlarına/görevlerine sayılmaz**. Satır sayısı ve Tetris sayısı her iki modda da sayılır.
 
-## Tetris neon tasarımı
+## Tetris tasarımı: "Saray mücevheri"
 
-Tetris ekranı "neon tüp" temasıyla yeniden çizildi (`src/games/tetris/theme.ts`, `NeonCell.tsx`, `colors.ts`):
+Tetris ekranı, gece moru zemin üzerinde altın işleme ve değerli taş bloklardan oluşan özgün bir temayla çizildi
+(`src/games/tetris/theme.ts`, `GemCell.tsx`, `colors.ts`, `TetrisScreen.tsx`):
 
-- **Bloklar:** koyu, yarı saydam iç + parlayan renkli kenar + ortada ışıklı çekirdek. Düşen parça daha parlak ve beyaz çekirdekli, iniş yeri (hayalet) kesik çizgili kontur.
-- **Tahta:** nokta matris zemin, ışıklı çerçeve ve köşe işaretleri. **Yığın üst 6 satıra çıkınca çerçeve kırmızıya döner** (tehlike uyarısı). Hardcore'da çerçeve eflatun-pembe.
-- **Yan panel:** ışıklı bilgi kartları (skor, rekor, satır, seviye + ilerleme çubuğu, sıradaki, tutulan). Sayılar tek aralıklı "dijital ekran" yazı tipiyle.
-- **Butonlar:** yönler camgöbeği, Döndür mor, Düşür pembe, Tut sarı; basınca parlar.
-- Işıma (boxShadow) **Ayarlar > Görsel efektler** kapalıyken çizilmez, yavaş telefonlarda kapatılabilir.
-- Parça renkleri `colors.ts` içinde; efektler (parçacık, konfeti) de aynı neon renkleri kullanır.
+- **Bloklar kesilmiş değerli taşlar:** I akuamarin, O kehribar, T ametist, S zümrüt, Z yakut, J safir, L oltu. Her taş ışığı yakalayan
+  gradyan bir gövde, ters yönde parlayan iç yüzey ve köşede küçük bir ışık yansımasıyla çizilir. Düşen parça parlak ve çevresine ışık
+  yayar, yerleşmiş taşlar biraz mat, iniş yeri (hayalet) saydam bir taş izidir.
+- **Tahta:** zemin ızgara yerine minik elmaslardan oluşan kafes deseni; altın çerçeve, köşelerde ve kenar ortalarında altın elmas süsler.
+  Zeminde soluk bir sekiz köşeli yıldız motifi (iki üst üste kare) durur.
+- **Çerçeve renkleri durumu anlatır:** normalde altın, hardcore'da ametist, yavaşlatma etkinken buz mavisi, yığın tehlikeli yüksekliğe
+  çıkınca yakut kırmızısı.
+- **Yan panel:** altın elmas işaretli levhalar. Seviye ilerlemesi çubuk yerine **elmaslarla** gösterilir (her satır bir elmas doldurur).
+- **Başlık ve yazılar:** serif yazı tipli altın başlık; oyun bitti/duraklatıldı kartları süslü ayraçlı, **altın düğmeli**.
+- **Kabartmalı düğmeler:** alt kenarı kalın, basınca çöker (aşağı kayar). Yönler krem, Döndür ametist, Düşür mercan, Tut altın.
+- Işıma ve gölgeler **Ayarlar > Görsel efektler** kapalıyken çizilmez (yavaş telefonlar için).
+- Tüm renk ve yazı tipleri `theme.ts` ve `colors.ts` içinde, tek yerden değiştirilebilir.
 
 ## Tetris güçlendirmeleri
 

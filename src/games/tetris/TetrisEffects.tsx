@@ -142,7 +142,8 @@ function makeSparksAt(popped: Popped[], count: number, cell: number): Dot[] {
 
 /** 4'lüde tahtanın üstünden dökülen renkli konfeti. */
 function makeConfetti(count: number, cell: number): Dot[] {
-  const palette = PIECE_TYPES.map((t) => COLORS[t]);
+  // Taş renkleri + altın tonları (konfeti hem mücevher hem altın pul gibi görünsün)
+  const palette = [...PIECE_TYPES.map((t) => COLORS[t]), '#e3b24d', '#ffe29a'];
   const H = ROWS * cell;
   return Array.from({ length: count }, () => {
     const x0 = rand(0, COLS * cell);
@@ -163,12 +164,12 @@ function makeConfetti(count: number, cell: number): Dot[] {
 }
 
 const TONE_COLOR: Record<CalloutTone, string> = {
-  tetris: '#00f0ff',
-  line: '#e8f4ff',
-  combo: '#ffe600',
-  b2b: '#ff2d9a',
-  level: '#39ff88',
-  power: '#ffb020',
+  tetris: '#ffe29a',
+  line: '#f6ecd6',
+  combo: '#f6c445',
+  b2b: '#ff8fb0',
+  level: '#7be0b0',
+  power: '#ffd24d',
 };
 
 const Piece = memo(function Piece({ dot, p, range, fadeFrom }: { dot: Dot; p: Animated.Value; range: [number, number]; fadeFrom: number }) {
