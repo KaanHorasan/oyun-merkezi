@@ -2,6 +2,7 @@ import type { GameDefinition } from './types';
 import MinesweeperScreen from './minesweeper/MinesweeperScreen';
 import TetrisScreen from './tetris/TetrisScreen';
 import ChessScreen from './chess/ChessScreen';
+import BlocksScreen from './blocks/BlocksScreen';
 
 export const games: GameDefinition[] = [
   {
@@ -17,6 +18,13 @@ export const games: GameDefinition[] = [
     description: 'Blokları diz, satırları temizle.',
     icon: '🧱',
     Component: TetrisScreen,
+  },
+  {
+    id: 'blocks',
+    name: 'Blok Patlatma',
+    description: 'Blokları yerleştir, satır ve sütunları temizle.',
+    icon: '🟪',
+    Component: BlocksScreen,
   },
   {
     id: 'minesweeper',
