@@ -32,6 +32,20 @@ export type SoundName = keyof typeof SOURCES;
 const players: Partial<Record<SoundName, AudioPlayer>> = {};
 
 /** volume: 0..1 (ayarlardaki efekt sesi) */
+/**
+ * Sesleri çalmadan önce hazırlar (oynatıcıları oluşturup dosyaları yükletir).
+ * Yoksa her ses ilk çalındığı anda yüklenir ve oyun o an (ör. ilk satır silmede) takılırdı.
+ */
+export function preloadSounds(names: readonly SoundName[]) {
+  for (const name of names) {
+    try {
+      if (!players[name]) players[name] = createAudioPlayer(SOURCES[name]);
+    } catch {
+      // ses hazırlanamazsa oyun etkilenmesin
+    }
+  }
+}
+
 export function playSound(name: SoundName, volume = 1) {
   try {
     let player = players[name];

@@ -3,7 +3,7 @@ import { Animated, AppState, PanResponder, Platform, Pressable, StyleSheet, Text
 import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
-import { haptic, playSound, rewindMusic, setMusic, setMusicVolume } from '@/lib/feedback';
+import { haptic, playSound, preloadSounds, rewindMusic, setMusic, setMusicVolume } from '@/lib/feedback';
 import { useBuiltInMusicAllowed } from '@/lib/musicLibrary';
 import type { HapticKind, SoundName } from '@/lib/feedback';
 import { record } from '@/lib/progress/progress';
@@ -14,6 +14,7 @@ import { COLORS, darken, glow, rgba } from './colors';
 import { GemCell } from './GemCell';
 import type { CellKind } from './GemCell';
 import { JokerPicker, PowerBar } from './PowerUI';
+import { sameVisual } from './render';
 import type { PowerKind } from './powers';
 import { POWER_COLOR, SERIF, UI } from './theme';
 import { planEffects } from './effects';
@@ -329,7 +330,16 @@ function RepeatButton({
 
 export default function TetrisScreen({ onExit }: GameProps) {
   const [settings] = useSettings();
-  const [game, setGame] = useState<GameState | null>(null);
+  // Oyun durumunun asıl kaynağı gameRef; React durumu (game) yalnızca ekranda bir şey değişince güncellenir.
+  // Döngü saniyede 25 kez çalışır ama çoğu turda yalnızca iç sayaçlar ilerler; o turlarda yeniden çizim yapılmaz.
+  const [game, setGameState] = useState<GameState | null>(null);
+  const gameRef = useRef<GameState | null>(null);
+  const shownRef = useRef<GameState | null>(null);
+  const commit = useCallback((next: GameState | null) => {
+    gameRef.current = next;
+    shownRef.current = next;
+    setGameState(next);
+  }, []);
   const [paused, setPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [best, setBest] = useState(0);
@@ -357,8 +367,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const wantMode: GameMode = settings.tetrisHardcore ? 'hardcore' : 'normal';
   const wantPowerups = settings.tetrisPowerups;
   useEffect(() => {
-    if (settingsReady) setGame((g) => g ?? newGame(Math.random, wantMode, wantPowerups));
-  }, [settingsReady, wantMode, wantPowerups]);
+    if (settingsReady && !gameRef.current) commit(newGame(Math.random, wantMode, wantPowerups));
+  }, [settingsReady, wantMode, wantPowerups, commit]);
 
   // Rekor, oynanan moda göre yüklenir
   const mode: GameMode = game?.mode ?? wantMode;
@@ -381,6 +391,19 @@ export default function TetrisScreen({ onExit }: GameProps) {
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  // Oyunda çalacak sesleri baştan hazırla; ilk çalışta yüklenip oyunu takıltmasınlar
+  useEffect(() => {
+    const t = setTimeout(
+      () => preloadSounds(['rotate', 'hold', 'lock', 'clear', 'tetris', 'levelup', 'gameover', 'harddrop', 'combo1', 'combo2', 'combo3', 'b2b']),
+      600,
+    );
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!wantPowerups) return;
+    const t = setTimeout(() => preloadSounds(['powerup', 'bomb', 'laser', 'slow', 'joker']), 1200);
+    return () => clearTimeout(t);
+  }, [wantPowerups]);
   const shake = useShake();
   const reduceMotion = useReduceMotion();
   useEffect(() => {
@@ -399,12 +422,22 @@ export default function TetrisScreen({ onExit }: GameProps) {
   );
 
   const act = useCallback((fn: (s: GameState) => GameState) => {
-    setGame((prev) => (!prev || prev.gameOver || pausedRef.current ? prev : fn(prev)));
+    const prev = gameRef.current;
+    if (!prev || prev.gameOver || pausedRef.current) return;
+    const next = fn(prev);
+    if (next === prev) return;
+    const shown = shownRef.current;
+    gameRef.current = next;
+    // Ekranda görünen bir şey değiştiyse çiz; yalnızca sayaçlar ilerlediyse atla
+    if (!shown || !sameVisual(shown, next)) {
+      shownRef.current = next;
+      setGameState(next);
+    }
   }, []);
 
   const restart = () => {
     rewindMusic('tetris');
-    setGame(newGame(Math.random, wantMode, wantPowerups));
+    commit(newGame(Math.random, wantMode, wantPowerups));
     setJokerSlot(null);
     setPaused(false);
     setNewRecord(false);
@@ -627,7 +660,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
     setSettingsOpen(false);
     if (game && (game.mode !== wantMode || game.powerups !== wantPowerups)) {
       rewindMusic('tetris');
-      setGame(newGame(Math.random, wantMode, wantPowerups));
+      commit(newGame(Math.random, wantMode, wantPowerups));
       setJokerSlot(null);
       setNewRecord(false);
     }
@@ -652,7 +685,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
     setJokerSlot(null);
     setPaused(false);
     if (slot === null) return;
-    setGame((prev) => (prev && !prev.gameOver ? activatePower(prev, slot, type) : prev));
+    const cur = gameRef.current;
+    if (cur && !cur.gameOver) commit(activatePower(cur, slot, type));
   };
   const cancelJoker = () => {
     setJokerSlot(null);

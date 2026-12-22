@@ -129,6 +129,21 @@ Doğan bazı parçaların bir bloğu **özel blok** olur: parlayan bir harf taş
 - Efektler: bomba patlaması (güçlü sallanma + kıvılcım), lazer parlaması, yazılar, 5 yeni ses (`python3 tools/make-sfx.py`).
 - Kodu: `src/games/tetris/powers.ts` (ayarlar, denge), `logic.ts` (`activatePower`, özel blok ve çanta mantığı), `PowerUI.tsx` (çanta çubuğu, Joker seçici), `NeonCell.tsx` (özel blok çizimi). Testler `logic.test.ts` ve `effects.test.ts` içinde.
 
+## Performans (Tetris)
+
+Tetris'teki kasmalar ölçülerek giderildi (tarayıcıda işlemci 4 kat yavaşlatılarak, telefon benzeri koşulda):
+
+- **Gereksiz yeniden çizim kesildi:** oyun döngüsü saniyede 25 kez çalışır ama çoğu turda ekranda hiçbir şey değişmez (yalnızca düşme/kilit sayaçları
+  ilerler). Artık oyun durumunun asıl kaynağı bir `ref`; ekran yalnızca görünen bir şey değişince çizilir (`src/games/tetris/render.ts`, `sameVisual`).
+  Boştaki işlemci yükü yaklaşık 4 kat azaldı.
+- **Özel blok halkaları:** her özel blok için sürekli çalışan ayrı bir JavaScript animasyonu vardı. Web'de CSS animasyonuna (JavaScript hiç çalışmaz),
+  telefonda tek ortak animasyona taşındı.
+- **Satır silme efektleri (web):** parlama, kıvılcım ve konfeti yüzlerce ayrı DOM elemanı yerine **tek bir canvas'a** çizilir. 4 satır silme anında
+  kare hızı ~31'den ~52 fps'e çıktı, kare süresi (p95) yarıya indi. Telefonda aynı efektler yerel animasyonlarla çizilir ve parçacık sayısı %40 azaltılır.
+- **Taş gölgeleri:** yerleşmiş her taşa gölge çizmek kaldırıldı (neredeyse görünmüyordu, çizimi en pahalı öğeydi); ışıma yalnızca düşen parçada.
+- **Sesler önceden hazırlanır:** ilk çalışta yüklenip oyunu takıltmasın diye oyun açılınca sesler arka planda yüklenir (`preloadSounds`).
+- Ayarlar > **Görsel efektler** kapalıyken ışıma ve halkalar hiç çizilmez; yine takılma olursa bu anahtar en hızlı çözümdür.
+
 ## Sonsuz Mayın Tarlası
 
 Her yöne sonsuza uzanan bir mayın tarlası. **Oyun bitmez**: mayına basarsan ya da yanlış bayrak koyarsan sadece o bölüm (16×16 kare) patlar ve kilitlenir.

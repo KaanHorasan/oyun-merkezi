@@ -270,6 +270,82 @@ function Callouts({ callouts, cell, p }: { callouts: Callout[]; cell: number; p:
   );
 }
 
+// ---------- Web: tek canvas ----------
+//
+// Web'de yüzlerce küçük DOM elemanını (parçacık, satır hücresi) ayrı ayrı animasyonlamak, tarayıcıya her karede katman
+// hesabı yaptırıp telefonda takılmaya yol açıyordu. Bunun yerine satır parlaması, kıvılcım ve konfeti tek bir canvas'a çizilir
+// (tek katman, karede birkaç yüz küçük dikdörtgen). Yazılar tek eleman olduğu için normal çizilir.
+
+const IS_WEB = Platform.OS === 'web';
+/** Telefonda parçacık sayısı bu oranla çarpılır (her parçacık ayrı bir yerel görünümdür) */
+const NATIVE_PARTICLE_SCALE = 0.6;
+
+type CanvasBurst = { start: number; rows: number[]; rowCells: Cell[][]; flash: boolean; sparks: Dot[]; confetti: Dot[] };
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/** values (STEPS noktalarındaki örnekler) üzerinde doğrusal ara değer: u 0..1 */
+function sampleAt(values: number[], u: number): number {
+  const f = clamp01(u) * (STEPS.length - 1);
+  const i = Math.min(STEPS.length - 2, Math.floor(f));
+  return values[i] + (values[i + 1] - values[i]) * (f - i);
+}
+
+/** Üç noktalı parçalı doğrusal eğri: x, xs noktalarından geçen ys değerlerine göre ara değer alır (kenarlarda sabit kalır). */
+function lerp3(x: number, xs: [number, number, number], ys: [number, number, number]): number {
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[2]) return ys[2];
+  if (x <= xs[1]) return ys[0] + ((ys[1] - ys[0]) * (x - xs[0])) / (xs[1] - xs[0]);
+  return ys[1] + ((ys[2] - ys[1]) * (x - xs[1])) / (xs[2] - xs[1]);
+}
+
+function drawDots(ctx: CanvasRenderingContext2D, dots: Dot[], g: number, range: [number, number], fadeFrom: number) {
+  const u = clamp01((g - range[0]) / (range[1] - range[0]));
+  if (u >= 1) return;
+  const alpha = u < fadeFrom ? 1 : 1 - (u - fadeFrom) / (1 - fadeFrom);
+  ctx.globalAlpha = alpha;
+  for (const d of dots) {
+    ctx.save();
+    ctx.translate(sampleAt(d.xs, u) + d.w / 2, sampleAt(d.ys, u) + d.h / 2);
+    ctx.rotate((d.rot * u * Math.PI) / 180);
+    ctx.fillStyle = d.color;
+    ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Bir efektin bir karesini canvas'a çizer (g: 0..1 toplam ilerleme). */
+function drawBurst(ctx: CanvasRenderingContext2D, b: CanvasBurst, g: number, cell: number) {
+  if (b.flash) {
+    // Silinen satır: önce beyaz parlar, kendi renkleriyle görünür, ince bir çizgiye çöker (FlashRow ile aynı eğriler)
+    const op = lerp3(g, [0, 0.15, 0.22], [1, 1, 0]);
+    const sy = lerp3(g, [0, 0.1, 0.22], [1, 1, 0.05]);
+    const white = lerp3(g, [0, 0.07, 0.14], [0.95, 0.8, 0]);
+    if (op > 0) {
+      b.rows.forEach((r, i) => {
+        const cy = r * cell + cell / 2;
+        ctx.save();
+        ctx.globalAlpha = op;
+        ctx.translate(0, cy);
+        ctx.scale(1, sy);
+        ctx.translate(0, -cy);
+        b.rowCells[i].forEach((c, x) => {
+          ctx.fillStyle = colorOfCell(c);
+          ctx.fillRect(x * cell, r * cell, cell, cell);
+        });
+        if (white > 0) {
+          ctx.fillStyle = `rgba(255,255,255,${white})`;
+          ctx.fillRect(0, r * cell, COLS * cell, cell);
+        }
+        ctx.restore();
+      });
+    }
+  }
+  drawDots(ctx, b.sparks, g, [0, 0.55], 0.45);
+  drawDots(ctx, b.confetti, g, [0, 1], 0.8);
+}
+
 /**
  * Tahtanın üstüne biner (dokunuşları engellemez): silinen satırların parlaması, kıvılcımlar, konfeti ve yazılar.
  * `burst` her değiştiğinde yeni bir efekt başlar; efektler kendiliğinden temizlenir.
@@ -279,41 +355,95 @@ export function EffectsLayer({ burst, cell }: { burst: FxBurst | null; cell: num
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const lastId = useRef<number | null>(null);
 
+  // Web canvas durumu
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bursts = useRef<CanvasBurst[]>([]);
+  const raf = useRef<number | null>(null);
+  const cellRef = useRef(cell);
+  useEffect(() => {
+    cellRef.current = cell;
+  }, [cell]);
+
+  const startLoop = useCallback(() => {
+    if (raf.current !== null) return;
+    const frame = () => {
+      raf.current = null;
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) {
+        bursts.current = [];
+        return;
+      }
+      const now = performance.now();
+      bursts.current = bursts.current.filter((b) => now - b.start < DURATION);
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+      for (const b of bursts.current) drawBurst(ctx, b, (now - b.start) / DURATION, cellRef.current);
+      if (bursts.current.length > 0) raf.current = requestAnimationFrame(frame);
+    };
+    raf.current = requestAnimationFrame(frame);
+  }, []);
+
   useEffect(() => {
     if (!burst || cell <= 0 || burst.id === lastId.current) return;
     lastId.current = burst.id;
     const { plan } = burst;
+    // Telefonda parçacık sayısı azaltılır; web'de canvas yüzlercesini kaldırır
+    const q = IS_WEB ? 1 : NATIVE_PARTICLE_SCALE;
+    const scale = (n: number) => (n > 0 ? Math.max(1, Math.round(n * q)) : 0);
+    const sparks = [
+      ...(plan.burstPerRow > 0 ? makeSparks(burst.rows, burst.rowCells, scale(plan.burstPerRow), cell) : []),
+      ...(plan.cellBurst > 0 ? makeSparksAt(burst.popped, scale(plan.cellBurst), cell) : []),
+    ];
+    const confetti = plan.confetti > 0 ? makeConfetti(scale(plan.confetti), cell) : [];
+
+    if (IS_WEB) {
+      bursts.current.push({ start: performance.now(), rows: burst.rows, rowCells: burst.rowCells, flash: plan.flash, sparks, confetti });
+      startLoop();
+      if (plan.callouts.length === 0) return; // yalnızca canvas: React'in yeniden çizmesine gerek yok
+    }
+
     const p = new Animated.Value(0);
     const next: ActiveBurst = {
       id: burst.id,
       p,
       rows: burst.rows,
       rowCells: burst.rowCells,
-      flash: plan.flash,
-      sparks: [
-        ...(plan.burstPerRow > 0 ? makeSparks(burst.rows, burst.rowCells, plan.burstPerRow, cell) : []),
-        ...(plan.cellBurst > 0 ? makeSparksAt(burst.popped, plan.cellBurst, cell) : []),
-      ],
-      confetti: plan.confetti > 0 ? makeConfetti(plan.confetti, cell) : [],
+      flash: plan.flash && !IS_WEB,
+      sparks: IS_WEB ? [] : sparks,
+      confetti: IS_WEB ? [] : confetti,
       callouts: plan.callouts,
     };
+    // Yeni efekt isteği (olay) geldi: yazıları/parçacıkları göstermek için listeye bir kez eklenir
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActive((list) => [...list.slice(-2), next]);
     Animated.timing(p, { toValue: 1, duration: DURATION, easing: Easing.linear, useNativeDriver: NATIVE }).start();
     const t = setTimeout(() => setActive((list) => list.filter((b) => b.id !== next.id)), DURATION + 100);
     timers.current.push(t);
-  }, [burst, cell]);
+  }, [burst, cell, startLoop]);
 
   useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
+      if (raf.current !== null) cancelAnimationFrame(raf.current);
+      raf.current = null;
     },
     [],
   );
 
-  if (active.length === 0) return null;
+  const dpr = IS_WEB && typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   return (
     <View style={[styles.layer, { pointerEvents: 'none' }]}>
+      {IS_WEB && (
+        <canvas
+          ref={canvasRef}
+          width={Math.round(COLS * cell * dpr)}
+          height={Math.round(ROWS * cell * dpr)}
+          style={{ position: 'absolute', left: 0, top: 0, width: COLS * cell, height: ROWS * cell, pointerEvents: 'none' }}
+        />
+      )}
       {active.map((b) => (
         <View key={b.id} style={StyleSheet.absoluteFill}>
           {b.flash && b.rows.map((r, i) => <FlashRow key={r} row={r} cells={b.rowCells[i]} cell={cell} p={b.p} />)}

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { darken, gemGradients, glow, rgba } from './colors';
 import { POWER_INFO } from './powers';
@@ -7,16 +7,49 @@ import { MONO, POWER_COLOR } from './theme';
 
 export type CellKind = 'locked' | 'active' | 'ghost';
 
-/** Özel bloğun çevresinde sürekli büyüyüp sönen halka (dikkat çeker). */
-function PowerHalo({ color, size }: { color: string; size: number }) {
-  const [t] = useState(() => new Animated.Value(0));
+const HALO_FRAMES = { '0%': { opacity: 0.9, transform: 'scale(1)' }, '100%': { opacity: 0, transform: 'scale(1.55)' } };
+
+/** Web: halka CSS animasyonuyla büyüyüp söner; tarayıcının animasyon iş parçacığında çalışır, JavaScript'i hiç meşgul etmez. */
+function WebHalo({ color, size }: { color: string; size: number }) {
+  const style = {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: size,
+    height: size,
+    borderRadius: size * 0.3,
+    borderWidth: 2,
+    borderColor: color,
+    pointerEvents: 'none',
+    animationKeyframes: HALO_FRAMES,
+    animationDuration: '1500ms',
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'ease-out',
+  };
+  // animationKeyframes React Native'in tür tanımında yok; react-native-web bunu CSS animasyonuna çevirir
+  return <View style={style as unknown as object} />;
+}
+
+// Telefon: bütün halkalar tek bir ortak değeri paylaşır; ekranda hiç halka yokken animasyon durur.
+const sharedPulse = new Animated.Value(0);
+let pulseUsers = 0;
+let pulseLoop: Animated.CompositeAnimation | null = null;
+
+function NativeHalo({ color, size }: { color: string; size: number }) {
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(t, { toValue: 1, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web' }),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [t]);
+    pulseUsers++;
+    if (pulseUsers === 1) {
+      pulseLoop = Animated.loop(Animated.timing(sharedPulse, { toValue: 1, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+      pulseLoop.start();
+    }
+    return () => {
+      pulseUsers--;
+      if (pulseUsers === 0) {
+        pulseLoop?.stop();
+        pulseLoop = null;
+      }
+    };
+  }, []);
   return (
     <Animated.View
       style={{
@@ -29,12 +62,15 @@ function PowerHalo({ color, size }: { color: string; size: number }) {
         borderWidth: 2,
         borderColor: color,
         pointerEvents: 'none',
-        opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
-        transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.55] }) }],
+        opacity: sharedPulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
+        transform: [{ scale: sharedPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.55] }) }],
       }}
     />
   );
 }
+
+/** Özel bloğun çevresinde sürekli büyüyüp sönen halka (dikkat çeker). */
+const PowerHalo = Platform.OS === 'web' ? WebHalo : NativeHalo;
 
 /**
  * Kesilmiş değerli taş hücre: ışığı yakalayan gradyan gövde, ters yönde parlayan iç "tablo" yüzeyi ve köşede küçük bir ışık yansıması.
@@ -84,7 +120,8 @@ function GemCellBase({
   const { body, table } = gemGradients(tone);
   const inset = Math.round(size * 0.2);
   const badge = Math.round(size * 0.62);
-  const shadow = !withGlow ? undefined : active ? `${glow(color, size * 0.7, 0.8)}, 0 1px 2px rgba(0,0,0,0.5)` : '0 1px 2px rgba(0,0,0,0.6)';
+  // Işıma yalnızca düşen parçada: yerleşmiş 100+ taşın her birine gölge çizmek en pahalı işti ve neredeyse görünmüyordu
+  const shadow = withGlow && active ? glow(color, size * 0.7, 0.8) : undefined;
 
   return (
     <View style={{ width: size, height: size, padding: gap }}>
@@ -97,7 +134,6 @@ function GemCellBase({
           backgroundImage: body,
           borderWidth: 1,
           borderColor: 'rgba(255,255,255,0.28)',
-          overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
           boxShadow: shadow,
