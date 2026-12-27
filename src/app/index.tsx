@@ -6,12 +6,14 @@ import InstallButton from '@/components/InstallButton';
 import SettingsPanel from '@/components/SettingsPanel';
 import { games } from '@/games/registry';
 import { useProgress } from '@/lib/progress/progress';
+import { useShop } from '@/lib/shop';
 import { useWallet } from '@/lib/wallet';
 
 const fmt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 export default function Hub() {
   const { coins } = useWallet();
+  const { gems } = useShop();
   const { view } = useProgress();
   const badge = view.loaded ? view.claimable : 0;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -21,6 +23,9 @@ export default function Hub() {
       <Text style={styles.title}>Oyun Merkezi</Text>
 
       <View style={styles.bar}>
+        <Pressable style={styles.wallet} onPress={() => router.push('/shop')} accessibilityLabel="Mağaza">
+          <Text style={[styles.walletText, { color: '#67e8f9' }]}>💎 {gems} 🛍️</Text>
+        </Pressable>
         <View style={styles.wallet}>
           <Text style={styles.walletText}>🪙 {fmt(coins)}</Text>
         </View>
@@ -65,7 +70,7 @@ export default function Hub() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#111', padding: 20 },
   title: { color: '#fff', fontSize: 30, fontWeight: '700', marginBottom: 14 },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 },
+  bar: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16 },
   rightGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   settingsBtn: { backgroundColor: '#2a2a2a', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
   settingsText: { fontSize: 16 },

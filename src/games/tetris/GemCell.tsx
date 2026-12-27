@@ -1,3 +1,4 @@
+import { useShop } from '@/lib/shop';
 import { memo, useEffect } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { darken, gemGradients, glow, rgba } from './colors';
@@ -192,4 +193,17 @@ function GemCellBase({
   );
 }
 
-export const GemCell = memo(GemCellBase);
+// Mağazadan seçilen görünüm; güç blokları ve hayalet parça her zaman varsayılan çizilir
+function SkinnedCell({ skin, ...props }: Parameters<typeof GemCellBase>[0] & { skin?: string }) {
+  const shop = useShop();
+  const look = skin ?? shop.skin;
+  if (look === 'gem' || props.power || props.armed || props.kind === 'ghost') return <GemCellBase {...props} />;
+  const { size, color } = props;
+  const face =
+    look === 'neon'
+      ? { backgroundColor: color + '33', borderColor: color, borderWidth: 2, borderRadius: 3 }
+      : { backgroundColor: color, borderColor: 'rgba(255,255,255,0.55)', borderTopWidth: size * 0.14, borderRadius: size * 0.35 };
+  return <View style={[{ width: size, height: size }, face]} />;
+}
+
+export const GemCell = memo(SkinnedCell);

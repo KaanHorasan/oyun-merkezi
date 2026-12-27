@@ -1,3 +1,4 @@
+import { addGems } from '../shop';
 import { useEffect, useSyncExternalStore } from 'react';
 import { addCoins } from '../wallet';
 import { loadJSON, saveJSON } from '../storage';
@@ -16,7 +17,10 @@ const store = createProgressStore({
     },
   },
   now: () => new Date(),
-  grant: addCoins, // ödüller ortak cüzdana gider
+  grant: (coins) => {
+    addCoins(coins);
+    addGems(Math.ceil(coins / 10));
+  }, // ödüller ortak cüzdana gider
   notify: pushNotice,
 });
 

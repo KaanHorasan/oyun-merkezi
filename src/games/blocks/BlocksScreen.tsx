@@ -4,6 +4,8 @@ import { PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimension
 import type { ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
+import { record } from '@/lib/progress/progress';
+import { addGems, THEMES, useShop } from '@/lib/shop';
 import { haptic, playSound, preloadSounds } from '@/lib/feedback';
 import { useSettings } from '@/lib/settings';
 import { loadJSON, saveJSON } from '@/lib/storage';
@@ -11,6 +13,7 @@ import { colorOfCell } from '../tetris/colors';
 import { GemCell } from '../tetris/GemCell';
 import { UI } from '../tetris/theme';
 import type { GameProps } from '../types';
+import ClearFx from './ClearFx';
 import { canPlace, fullLines, newGame, place, SIZE, withShape } from './logic';
 import type { Shape, State } from './logic';
 
@@ -37,6 +40,10 @@ function Piece({ shape, size }: { shape: Shape; size: number }) {
 
 export default function BlocksScreen({ onExit }: GameProps) {
   const [settings] = useSettings();
+  const shop = useShop();
+  const theme = THEMES[shop.theme];
+  const [fx, setFx] = useState<{ id: number; cells: [number, number][] }>({ id: 0, cells: [] });
+  const [earned, setEarned] = useState(0);
   const { width, height } = useWindowDimensions();
   const cell = Math.floor(Math.max(24, Math.min(52, (width - 44) / SIZE, (height - 330) / SIZE)));
   const [game, setGame] = useState<State | null>(null);
@@ -83,6 +90,15 @@ export default function BlocksScreen({ onExit }: GameProps) {
     const res = place(game, d.slot, d.r, d.c);
     if (!res) return;
     update(res.state);
+    // Silinen kareleri renkleriyle sakla (efekt için)
+    const filled = withShape(game.board, game.tray[d.slot]!, d.r, d.c);
+    setFx({ id: fx.id + 1, cells: [...fullLines(filled).cells].map((i) => [i, filled[i]]) });
+    const gems = Math.max(0, res.lines - 1);
+    setEarned(gems);
+    if (gems) addGems(gems);
+    if (res.lines) record('bl.lines', res.lines);
+    record('bl.bestScore', res.state.score);
+    if (res.state.over) record('bl.games', 1);
     if (settings.sound) {
       const combo = res.state.combo;
       const sound = res.state.over ? 'gameover' : !res.lines ? 'lock' : combo > 3 ? 'combo3' : combo === 3 ? 'combo2' : combo === 2 ? 'combo1' : 'clear';
@@ -123,7 +139,7 @@ export default function BlocksScreen({ onExit }: GameProps) {
   const clearing = preview ? fullLines(preview).cells : null;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, theme && { backgroundColor: theme.bg }]}>
       <View ref={rootRef} collapsable={false} style={[styles.root, noTouch]}>
         <View style={styles.header}>
           <Pressable onPress={onExit} hitSlop={10}>
@@ -136,11 +152,11 @@ export default function BlocksScreen({ onExit }: GameProps) {
         </View>
         <Text style={styles.score}>{game?.score ?? 0}</Text>
         <Text style={styles.link}>
-          Rekor {best}
+          Rekor {best}  💎 {shop.gems}{earned ? ` (+${earned})` : ''}
           {game && game.combo > 1 ? `  Kombo x${game.combo}` : ''}
         </Text>
 
-        <View style={styles.frame}>
+        <View style={[styles.frame, theme && { backgroundColor: theme.board, borderColor: theme.accent }]}>
           <View ref={boardRef} collapsable={false} style={{ width: cell * SIZE, height: cell * SIZE, flexDirection: 'row', flexWrap: 'wrap' }}>
             {game?.board.map((v, i) => {
               const color = preview ? preview[i] : v;
@@ -151,6 +167,11 @@ export default function BlocksScreen({ onExit }: GameProps) {
                 </View>
               );
             })}
+            {fx.cells.map(([i, color]) => (
+              <ClearFx key={`${fx.id}-${i}`} anim={shop.anim} x={(i % SIZE) * cell} y={Math.floor(i / SIZE) * cell} size={cell}>
+                <Gem color={color} size={cell - 2} />
+              </ClearFx>
+            ))}
           </View>
         </View>
 

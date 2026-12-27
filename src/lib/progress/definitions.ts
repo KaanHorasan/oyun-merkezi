@@ -3,6 +3,9 @@
 
 /** Oyunların bildirdiği istatistikler. 'sum': toplanır, 'max': en yüksek değer tutulur. */
 export type StatId =
+  | 'bl.lines'
+  | 'bl.bestScore'
+  | 'bl.games'
   | 'ms.cells' // Mayın Tarlası: açılan güvenli kare
   | 'ms.flags' // doğru yere konan bayrak (mayın)
   | 'ms.explosions' // patlayan bölge (mayın veya yanlış bayrak)
@@ -22,6 +25,9 @@ export type StatId =
   | 'quests.claimed'; // ödülü alınan günlük görev
 
 export const STAT_KIND: Record<StatId, 'sum' | 'max'> = {
+  'bl.lines': 'sum',
+  'bl.bestScore': 'max',
+  'bl.games': 'sum',
   'ms.cells': 'sum',
   'ms.flags': 'sum',
   'ms.explosions': 'sum',
@@ -41,9 +47,10 @@ export const STAT_KIND: Record<StatId, 'sum' | 'max'> = {
   'quests.claimed': 'sum',
 };
 
-export type GameTag = 'tetris' | 'minesweeper' | 'chess' | 'general';
+export type GameTag = 'tetris' | 'blocks' | 'minesweeper' | 'chess' | 'general';
 export const GAME_LABEL: Record<GameTag, string> = {
   tetris: 'Tetris',
+  blocks: 'Blok Patlatma',
   minesweeper: 'Mayın Tarlası',
   chess: 'Satranç',
   general: 'Genel',
@@ -65,6 +72,8 @@ export type QuestTemplate = {
 };
 
 export const QUEST_TEMPLATES: QuestTemplate[] = [
+  { id: 'bl-lines', game: 'blocks', stat: 'bl.lines', text: "Blok Patlatma'da {n} çizgi temizle", targets: [8, 18, 30], rewards: [20, 40, 60] },
+  { id: 'bl-score', game: 'blocks', stat: 'bl.bestScore', text: "Blok Patlatma'da tek oyunda {n} puana ulaş", targets: [200, 500, 1000], rewards: [20, 40, 65] },
   { id: 'tt-lines', game: 'tetris', stat: 'tt.lines', text: "Tetris'te {n} satır temizle", targets: [8, 15, 25], rewards: [20, 35, 55] },
   { id: 'tt-score', game: 'tetris', stat: 'tt.bestScore', text: "Tetris'te tek oyunda {n} puana ulaş", targets: [400, 900, 1800], rewards: [20, 40, 65] },
   { id: 'tt-tetris', game: 'tetris', stat: 'tt.tetrises', text: '4 satırı birden temizle ({n} kez)', targets: [1, 2, 3], rewards: [30, 55, 80] },
@@ -157,6 +166,11 @@ export type AchievementDef = {
 };
 
 export const ACHIEVEMENTS: AchievementDef[] = [
+  // Blok Patlatma
+  { id: 'bl-lines', title: 'Temizlikçi', desc: 'Satır veya sütun temizle', icon: '🟪', game: 'blocks', stat: 'bl.lines',
+    tiers: [{ target: 20, reward: 25 }, { target: 200, reward: 100 }, { target: 2000, reward: 400 }] },
+  { id: 'bl-score', title: 'Blok Ustası', desc: 'Tek oyunda puana ulaş', icon: '🏗️', game: 'blocks', stat: 'bl.bestScore',
+    tiers: [{ target: 300, reward: 25 }, { target: 1500, reward: 120 }, { target: 5000, reward: 400 }] },
   // Mayın Tarlası
   { id: 'ms-explorer', title: 'Kaşif', desc: 'Güvenli kare aç', icon: '🧭', game: 'minesweeper', stat: 'ms.cells',
     tiers: [{ target: 100, reward: 25 }, { target: 1000, reward: 100 }, { target: 10000, reward: 400 }, { target: 100000, reward: 1500 }] },
