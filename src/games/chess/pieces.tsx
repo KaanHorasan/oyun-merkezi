@@ -12,6 +12,9 @@ export const kindOf = (piece: number): PieceKind => KINDS[pieceType(piece) - 1];
 export const sideOf = (piece: number): 'w' | 'b' => (pieceColor(piece) === WHITE ? 'w' : 'b');
 
 const SKINS: Record<string, typeof PIECE_THEMES> = {
+  glass: { w: { body: '#d9f4ffcc', outline: '#2b6f8f', detail: '#2b6f8f' }, b: { body: '#1f4d66cc', outline: '#bfeaff', detail: '#bfeaff' } },
+  pixel: { w: { body: '#f4f1d0', outline: '#000000', detail: '#000000' }, b: { body: '#3d6b35', outline: '#000000', detail: '#d8f0a8' } },
+  gold: { w: { body: '#ffe08a', outline: '#7a5200', detail: '#7a5200' }, b: { body: '#3a2a10', outline: '#ffd76a', detail: '#ffd76a' } },
   candy: { w: { body: '#ffe3f1', outline: '#a32a68', detail: '#a32a68' }, b: { body: '#7b3fb5', outline: '#2c0f4a', detail: '#f1dcff' } },
   neon: { w: { body: '#0f333d', outline: '#4ff3ff', detail: '#4ff3ff' }, b: { body: '#3a1036', outline: '#ff4fd8', detail: '#ff4fd8' } },
 };

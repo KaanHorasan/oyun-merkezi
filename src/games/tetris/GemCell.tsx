@@ -199,8 +199,16 @@ function SkinnedCell({ skin, ...props }: Parameters<typeof GemCellBase>[0] & { s
   const look = skin ?? shop.skin;
   if (look === 'gem' || props.power || props.armed || props.kind === 'ghost') return <GemCellBase {...props} />;
   const { size, color } = props;
+  const lit = 'rgba(255,255,255,0.55)';
+  const shade = 'rgba(0,0,0,0.35)';
   const face =
-    look === 'neon'
+    look === 'glass'
+      ? { backgroundColor: color + '66', borderColor: lit, borderWidth: 1.5, borderRadius: size * 0.25 }
+      : look === 'pixel'
+        ? { backgroundColor: color, borderWidth: size * 0.16, borderTopColor: lit, borderLeftColor: lit, borderRightColor: shade, borderBottomColor: shade }
+        : look === 'gold'
+          ? { backgroundColor: color, borderColor: '#ffd76a', borderWidth: size * 0.13, borderRadius: size * 0.18 }
+          : look === 'neon'
       ? { backgroundColor: color + '33', borderColor: color, borderWidth: 2, borderRadius: 3 }
       : { backgroundColor: color, borderColor: 'rgba(255,255,255,0.55)', borderTopWidth: size * 0.14, borderRadius: size * 0.35 };
   return <View style={[{ width: size, height: size }, face]} />;

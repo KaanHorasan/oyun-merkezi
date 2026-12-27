@@ -13,10 +13,29 @@ export const ITEMS = [
   { id: 'fade', kind: 'anim', name: 'Solma', price: 0 },
   { id: 'burst', kind: 'anim', name: 'Patlama', price: 60 },
   { id: 'spin', kind: 'anim', name: 'Kasırga', price: 100 },
+  { id: 'glass', kind: 'skin', name: 'Cam', price: 100 },
+  { id: 'pixel', kind: 'skin', name: 'Piksel', price: 120 },
+  { id: 'gold', kind: 'skin', name: 'Altın Çerçeve', price: 180 },
+  { id: 'gunbatimi', kind: 'theme', name: 'Gün Batımı', price: 70 },
+  { id: 'buz', kind: 'theme', name: 'Buz', price: 80 },
+  { id: 'lav', kind: 'theme', name: 'Lav', price: 100 },
+  { id: 'sakura', kind: 'theme', name: 'Sakura', price: 110 },
+  { id: 'uzay', kind: 'theme', name: 'Uzay', price: 130 },
+  { id: 'kraliyet', kind: 'theme', name: 'Kraliyet', price: 160 },
+  { id: 'rise', kind: 'anim', name: 'Balon', price: 70 },
+  { id: 'fall', kind: 'anim', name: 'Çöküş', price: 80 },
+  { id: 'flip', kind: 'anim', name: 'Takla', price: 90 },
+  { id: 'shatter', kind: 'anim', name: 'Parçalanma', price: 140 },
 ] as const;
 export type Item = (typeof ITEMS)[number];
 
 export const THEMES: Record<string, { bg: string; board: string; accent: string; light: string; dark: string; tile0: string; tile1: string }> = {
+  gunbatimi: { bg: '#2a1020', board: '#3f1a2c', accent: '#ff9e57', light: '#ffe3c2', dark: '#b45a5a', tile0: '#6e2f45', tile1: '#7f3a4f' },
+  buz: { bg: '#0c1a2b', board: '#142a40', accent: '#a8e6ff', light: '#eef8ff', dark: '#6f9fc4', tile0: '#2c4f70', tile1: '#355d82' },
+  lav: { bg: '#1a0806', board: '#2b0f0a', accent: '#ff5a2c', light: '#f3c9a8', dark: '#8c2f1c', tile0: '#5a2015', tile1: '#6b281a' },
+  sakura: { bg: '#24121d', board: '#391c2d', accent: '#ff9ec7', light: '#ffe6f0', dark: '#c4688f', tile0: '#6d3553', tile1: '#7c3f60' },
+  uzay: { bg: '#05060f', board: '#0d1024', accent: '#8f7bff', light: '#cfd0f5', dark: '#4a4a8c', tile0: '#232650', tile1: '#2c3062' },
+  kraliyet: { bg: '#140d24', board: '#221640', accent: '#ffcf4a', light: '#f4e7c3', dark: '#6b4aa0', tile0: '#3c2868', tile1: '#493279' },
   okyanus: { bg: '#06202e', board: '#0b3347', accent: '#4fd1e0', light: '#d6f1f5', dark: '#2f7f99', tile0: '#14506a', tile1: '#1b6280' },
   orman: { bg: '#0e1f14', board: '#19331f', accent: '#9fd36b', light: '#e9efd2', dark: '#5f8a4a', tile0: '#2f5a32', tile1: '#3a6b3b' },
 };

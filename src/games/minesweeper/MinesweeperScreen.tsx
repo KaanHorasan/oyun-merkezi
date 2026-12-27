@@ -98,7 +98,13 @@ const BoardCell = memo(function BoardCell({
       ? { borderWidth: 1.5, borderColor: theme?.accent ?? '#4ff3ff' }
       : closed && shop.skin === 'candy'
         ? { borderTopWidth: size * 0.12, borderColor: 'rgba(255,255,255,0.45)', borderRadius: size * 0.4 }
-        : null;
+        : closed && shop.skin === 'glass'
+          ? { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.4)', opacity: 0.85 }
+          : closed && shop.skin === 'pixel'
+            ? { borderWidth: size * 0.1, borderRadius: 0, borderColor: 'rgba(0,0,0,0.35)', borderTopColor: 'rgba(255,255,255,0.4)' }
+            : closed && shop.skin === 'gold'
+              ? { borderWidth: size * 0.08, borderColor: '#ffd76a' }
+              : null;
   let label = '';
   let color: string = C.text;
   if (code >= 1 && code <= 8) {
