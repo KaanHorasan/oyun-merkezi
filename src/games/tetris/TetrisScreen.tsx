@@ -1,3 +1,5 @@
+import { addGems, THEMES, useShop } from '@/lib/shop';
+import ClearFx from '../blocks/ClearFx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
@@ -477,11 +479,14 @@ export default function TetrisScreen({ onExit }: GameProps) {
   }, []);
 
   // Ses ve titreşim
+  const shop = useShop();
+  const theme = THEMES[shop.theme];
   const event = game?.event ?? null;
   useEffect(() => {
     if (!event) return;
     const { sound, sfxVolume, vibration, effects } = settingsRef.current;
     const plan = planEffects(event, levelRef.current);
+    if (event.kind === 'tetris') addGems(2);
 
     if (sound) {
       // Sade bir hızlı düşürmede "kilit" sesi yerine ağır düşme vuruşu çalar (plan.sounds içinde)
@@ -702,7 +707,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const frameColor = danger ? UI.ruby : slowSec > 0 ? POWER_COLOR.slow : hardcore ? UI.amethyst : UI.gold;
 
   return (
-    <SafeAreaView style={styles.container} onTouchStart={nudgeMusic}>
+    <SafeAreaView style={[styles.container, theme && { backgroundColor: theme.bg, backgroundImage: 'none' }]} onTouchStart={nudgeMusic}>
       <StarMotif />
       <View style={styles.header}>
         <Pressable onPress={onExit} hitSlop={10}>
@@ -750,11 +755,19 @@ export default function TetrisScreen({ onExit }: GameProps) {
             >
               <Ornaments color={frameColor} />
               <View style={[styles.boardInner, { borderColor: rgba(frameColor, 0.4) }]}>
-                <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: UI.board }}>
+                <View style={{ width: cell * COLS, height: cell * ROWS, backgroundColor: theme?.board ?? UI.board }}>
                   {lines.map((line, r) => (
                     <BoardRow key={r} line={line} cell={cell} withGlow={settings.effects} />
                   ))}
                   <EffectsLayer burst={burst} cell={cell} />
+                  {shop.anim !== 'fade' &&
+                    event?.rows.flatMap((r) =>
+                      Array.from({ length: COLS }, (_, c) => (
+                        <ClearFx key={`${event.id}-${r}-${c}`} anim={shop.anim} x={c * cell} y={r * cell} size={cell}>
+                          <View style={{ flex: 1, borderRadius: 4, backgroundColor: theme?.accent ?? UI.goldLight }} />
+                        </ClearFx>
+                      )),
+                    )}
 
                   {game?.gameOver && (
                     <View style={styles.overlay}>

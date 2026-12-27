@@ -16,9 +16,9 @@ export const ITEMS = [
 ] as const;
 export type Item = (typeof ITEMS)[number];
 
-export const THEMES: Record<string, { bg: string; board: string; accent: string }> = {
-  okyanus: { bg: '#06202e', board: '#0b3347', accent: '#4fd1e0' },
-  orman: { bg: '#0e1f14', board: '#19331f', accent: '#9fd36b' },
+export const THEMES: Record<string, { bg: string; board: string; accent: string; light: string; dark: string; tile0: string; tile1: string }> = {
+  okyanus: { bg: '#06202e', board: '#0b3347', accent: '#4fd1e0', light: '#d6f1f5', dark: '#2f7f99', tile0: '#14506a', tile1: '#1b6280' },
+  orman: { bg: '#0e1f14', board: '#19331f', accent: '#9fd36b', light: '#e9efd2', dark: '#5f8a4a', tile0: '#2f5a32', tile1: '#3a6b3b' },
 };
 
 type Shop = { gems: number; owned: string[]; skin: string; theme: string; anim: string };

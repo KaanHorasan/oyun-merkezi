@@ -1,3 +1,4 @@
+import { useShop, THEMES } from '@/lib/shop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { AppState, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -124,6 +125,7 @@ function PlayerBar({ game, color, active, clock, styles, iconSize }: { game: Che
 export default function ChessScreen({ onExit }: GameProps) {
   'use no memo'; // game yerinde değişen bir nesne; her hamlede ver sayacıyla yeniden çizilir
   const [settings, updateSettings] = useSettings();
+  const theme = THEMES[useShop().theme];
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
@@ -528,7 +530,7 @@ export default function ChessScreen({ onExit }: GameProps) {
     ) : null;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, theme && { backgroundColor: theme.bg }]}>
       <View style={styles.header}>
         <Pressable onPress={() => (phase === 'play' ? backToMenu() : onExit())} hitSlop={10}>
           <Text style={styles.headerBtn}>‹ {phase === 'play' ? 'Menü' : 'Geri'}</Text>

@@ -6,7 +6,7 @@ import { GemCell } from '@/games/tetris/GemCell';
 import { buyOrEquip, isOwned, ITEMS, THEMES, useShop } from '@/lib/shop';
 import type { Item, Kind } from '@/lib/shop';
 
-const SECTIONS: [Kind, string][] = [['skin', 'BLOK GÖRÜNÜMLERİ (Tetris + Blok Patlatma)'], ['theme', 'TEMALAR (Blok Patlatma)'], ['anim', 'SİLME ANİMASYONLARI (Blok Patlatma)']];
+const SECTIONS: [Kind, string][] = [['skin', 'BLOK GÖRÜNÜMLERİ (tüm oyunlar)'], ['theme', 'TEMALAR (tüm oyunlar)'], ['anim', 'SİLME ANİMASYONLARI (tüm oyunlar)']];
 const ANIM_ICON: Record<string, string> = { fade: '🌫️', burst: '💥', spin: '🌪️' };
 
 export default function Shop() {

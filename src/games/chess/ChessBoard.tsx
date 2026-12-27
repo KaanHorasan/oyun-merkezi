@@ -1,3 +1,5 @@
+import { useShop, THEMES } from '@/lib/shop';
+import ClearFx from '../blocks/ClearFx';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
@@ -55,6 +57,8 @@ type Props = {
 export default function ChessBoard({ game, size, flipped, selected, targets, showHints, checkSquare, canDrag, slide, onSquare, onDragChange }: Props) {
   'use no memo'; // game dışarıdan değiştirilen (mutable) bir nesne
   const cell = size / 8;
+  const shop = useShop();
+  const theme = THEMES[shop.theme];
   const last = game.lastMove;
   const lastFrom = last ? moveFrom(last.move) : -1;
   const lastTo = last ? moveTo(last.move) : -1;
@@ -103,7 +107,7 @@ export default function ChessBoard({ game, size, flipped, selected, targets, sho
       const sq = r * 16 + f;
       const { x, y } = squareOrigin(sq, size, flipped);
       const dark = isDarkSquare(sq);
-      squares.push(<Rect key={`s${sq}`} x={x} y={y} width={cell} height={cell} fill={dark ? COLORS.dark : COLORS.light} />);
+      squares.push(<Rect key={`s${sq}`} x={x} y={y} width={cell} height={cell} fill={dark ? (theme?.dark ?? COLORS.dark) : (theme?.light ?? COLORS.light)} />);
 
       if (sq === lastFrom || sq === lastTo) {
         overlays.push(<Rect key={`l${sq}`} x={x} y={y} width={cell} height={cell} fill={COLORS.lastMove} opacity={0.36} />);
@@ -192,6 +196,11 @@ export default function ChessBoard({ game, size, flipped, selected, targets, sho
           {pieces}
           {hints}
         </Svg>
+        {shop.anim !== 'fade' && game.records[game.records.length - 1]?.captured ? (
+          <ClearFx key={game.records.length} anim={shop.anim} {...squareOrigin(lastTo, size, flipped)} size={cell}>
+            <View style={{ flex: 1, borderRadius: cell / 2, borderWidth: 4, borderColor: theme?.accent ?? '#facc15' }} />
+          </ClearFx>
+        ) : null}
       </View>
       {/* Dokunma/sürükleme katmanı: konum, çizimle aynı formülle kareye çevrilir (geometry.ts, testli) */}
       <View style={[StyleSheet.absoluteFill, WEB_NO_SCROLL]} {...gestures.pan.panHandlers} />

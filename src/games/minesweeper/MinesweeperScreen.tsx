@@ -1,3 +1,5 @@
+import { useShop, THEMES } from '@/lib/shop';
+import ClearFx from '../blocks/ClearFx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactElement } from 'react';
 import { AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -87,7 +89,16 @@ const BoardCell = memo(function BoardCell({
   left: number;
   top: number;
 }) {
-  let bg = tint ? C.tile1 : C.tile0;
+  const shop = useShop();
+  const theme = THEMES[shop.theme];
+  const closed = code === CODE_HIDDEN || code === CODE_FLAG;
+  let bg = tint ? (theme?.tile1 ?? C.tile1) : (theme?.tile0 ?? C.tile0);
+  const look =
+    closed && shop.skin === 'neon'
+      ? { borderWidth: 1.5, borderColor: theme?.accent ?? '#4ff3ff' }
+      : closed && shop.skin === 'candy'
+        ? { borderTopWidth: size * 0.12, borderColor: 'rgba(255,255,255,0.45)', borderRadius: size * 0.4 }
+        : null;
   let label = '';
   let color: string = C.text;
   if (code >= 1 && code <= 8) {
@@ -112,6 +123,7 @@ const BoardCell = memo(function BoardCell({
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
+        ...look,
       }}
     >
       {label !== '' && (
@@ -288,6 +300,9 @@ type Phase = 'loading' | 'menu' | 'play';
 type FxKind = 'reveal' | 'cascade' | 'flag' | 'boom' | 'repair' | 'deny';
 
 export default function MinesweeperScreen({ onExit }: GameProps) {
+  const shop = useShop();
+  const theme = THEMES[shop.theme];
+  const [spark, setSpark] = useState({ id: 0, x: 0, y: 0 });
   'use no memo'; // world mutable; her hamlede ver sayacıyla yeniden çizilir
   const [settings] = useSettings();
   const { coins } = useWallet();
@@ -550,7 +565,10 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
     const st = cellState(w, x, y);
     if (st === REVEALED) afterMove(w, chord(w, x, y));
     else if (flagModeRef.current) doFlag(x, y);
-    else if (st === HIDDEN) afterMove(w, reveal(w, x, y));
+    else if (st === HIDDEN) {
+      setSpark((f) => ({ id: f.id + 1, x: px, y: py }));
+      afterMove(w, reveal(w, x, y));
+    }
   };
 
   const doLong = (px: number, py: number) => {
@@ -714,7 +732,7 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, theme && { backgroundColor: theme.bg }]}>
       <View style={styles.header}>
         <Pressable onPress={onBack} hitSlop={10}>
           <Text style={styles.headerBtn}>‹ {phase === 'play' ? 'Menü' : 'Geri'}</Text>
@@ -813,11 +831,16 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
       {phase === 'play' && world && (
         <View
           ref={viewportRef}
-          style={[styles.viewport, webNoSelect]}
+          style={[styles.viewport, theme && { backgroundColor: theme.board }, webNoSelect]}
           onLayout={onViewportLayout}
           {...pan.panHandlers}
         >
           <Board world={world} view={view} size={size} ver={ver} />
+          {spark.id > 0 && shop.anim !== 'fade' ? (
+            <ClearFx key={spark.id} anim={shop.anim} x={spark.x - 20} y={spark.y - 20} size={40}>
+              <View style={{ flex: 1, borderRadius: 8, borderWidth: 3, borderColor: theme?.accent ?? C.gold }} />
+            </ClearFx>
+          ) : null}
 
           <View style={styles.overlay}>
             <View style={styles.hudTop}>

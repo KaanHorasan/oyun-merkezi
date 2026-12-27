@@ -1,3 +1,4 @@
+import { useShop } from '@/lib/shop';
 import type { ReactElement } from 'react';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { WHITE, pieceColor, pieceType } from './engine/types';
@@ -10,8 +11,13 @@ const KINDS: PieceKind[] = ['p', 'n', 'b', 'r', 'q', 'k'];
 export const kindOf = (piece: number): PieceKind => KINDS[pieceType(piece) - 1];
 export const sideOf = (piece: number): 'w' | 'b' => (pieceColor(piece) === WHITE ? 'w' : 'b');
 
-function shapesOf(kind: PieceKind, side: 'w' | 'b'): ReactElement[] {
-  const th = PIECE_THEMES[side];
+const SKINS: Record<string, typeof PIECE_THEMES> = {
+  candy: { w: { body: '#ffe3f1', outline: '#a32a68', detail: '#a32a68' }, b: { body: '#7b3fb5', outline: '#2c0f4a', detail: '#f1dcff' } },
+  neon: { w: { body: '#0f333d', outline: '#4ff3ff', detail: '#4ff3ff' }, b: { body: '#3a1036', outline: '#ff4fd8', detail: '#ff4fd8' } },
+};
+
+function shapesOf(kind: PieceKind, side: 'w' | 'b', skin: string): ReactElement[] {
+  const th = (SKINS[skin] ?? PIECE_THEMES)[side];
   return SHAPES[kind].map((s, i) => {
     const style =
       s.paint === 'body'
@@ -25,14 +31,16 @@ function shapesOf(kind: PieceKind, side: 'w' | 'b'): ReactElement[] {
 
 /** Başka bir Svg'nin içine yerleştirilen taş (tahta çiziminde kullanılır) */
 export function PieceInSvg({ piece, x, y, size }: { piece: number; x: number; y: number; size: number }) {
-  return <G transform={`translate(${x} ${y}) scale(${size / 45})`}>{shapesOf(kindOf(piece), sideOf(piece))}</G>;
+  const { skin } = useShop();
+  return <G transform={`translate(${x} ${y}) scale(${size / 45})`}>{shapesOf(kindOf(piece), sideOf(piece), skin)}</G>;
 }
 
 /** Tek başına küçük taş simgesi (alınan taşlar, terfi seçicisi) */
 export function PieceIcon({ piece, size }: { piece: number; size: number }) {
+  const { skin } = useShop();
   return (
     <Svg width={size} height={size} viewBox="0 0 45 45">
-      {shapesOf(kindOf(piece), sideOf(piece))}
+      {shapesOf(kindOf(piece), sideOf(piece), skin)}
     </Svg>
   );
 }
