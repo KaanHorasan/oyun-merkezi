@@ -8,7 +8,7 @@ import { buyOrEquip, isOwned, ITEMS, THEMES, useShop } from '@/lib/shop';
 import type { Item, Kind } from '@/lib/shop';
 
 const SECTIONS: [Kind, string][] = [['skin', 'BLOK GÖRÜNÜMLERİ (tüm oyunlar)'], ['theme', 'TEMALAR (tüm oyunlar)'], ['anim', 'SİLME ANİMASYONLARI (tüm oyunlar)']];
-const ANIM_ICON: Record<string, string> = { fade: '🌫️', burst: '💥', spin: '🌪️', rise: '🎈', fall: '🍂', flip: '🤸', shatter: '✨' };
+const ANIM_ICON: Record<string, string> = { fade: '⚡', burst: '💥', spin: '🌪️', rise: '🎈', fall: '🍂', flip: '🤸', shatter: '✨' };
 
 export default function Shop() {
   const shop = useShop();
@@ -32,7 +32,7 @@ export default function Shop() {
         <Text style={styles.gems}>💎 {shop.gems}</Text>
       </View>
       <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>
-        <Text style={styles.dim}>Elmas kazan: görev ve başarım ödüllerini al (her 10 altın = 1 elmas) veya Blok Patlatma’da aynı anda 2+ çizgi sil.</Text>
+        <Text style={styles.dim}>Elmas kazan: görev ve başarım ödüllerini al (her 3 altın = 1 elmas) veya Tetris ve Blok Patlatma’da çizgi sil.</Text>
         {SECTIONS.map(([kind, label]) => (
           <View key={kind} style={{ gap: 8 }}>
             <Text style={styles.section}>

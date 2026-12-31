@@ -42,7 +42,7 @@ import {
 } from './logic';
 import type { GameEventKind, GameMode, GameState, PieceType } from './logic';
 
-const SIDE_WIDTH = 104;
+const SIDE_WIDTH = 84;
 const TICK_MS = 40;
 // Rekorlar mod ve güçlendirme durumuna göre ayrı tutulur (skorlar birbirine karışmasın)
 const bestKeyFor = (mode: GameMode, powerups: boolean) => 'tetris:best' + (mode === 'hardcore' ? ':hardcore' : '') + (powerups ? ':power' : '');
@@ -486,7 +486,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
     if (!event) return;
     const { sound, sfxVolume, vibration, effects } = settingsRef.current;
     const plan = planEffects(event, levelRef.current);
-    if (event.kind === 'tetris') addGems(2);
+    if (event.rows.length) addGems(event.rows.length + (event.kind === 'tetris' ? 4 : 0));
 
     if (sound) {
       // Sade bir hızlı düşürmede "kilit" sesi yerine ağır düşme vuruşu çalar (plan.sounds içinde)
@@ -648,7 +648,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
 
   const cell =
     area.w > 0
-      ? Math.max(12, Math.min(36, Math.floor(Math.min((area.w - SIDE_WIDTH - 12 - 4) / COLS, (area.h - 8 - 4) / ROWS))))
+      ? Math.max(12, Math.min(64, Math.floor(Math.min((area.w - SIDE_WIDTH - 8 - 14) / COLS, (area.h - 8 - 14) / ROWS))))
       : 0;
   useEffect(() => {
     if (cell > 0) cellRef.current = cell;
@@ -844,8 +844,8 @@ export default function TetrisScreen({ onExit }: GameProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: UI.bg, backgroundImage: UI.bgGradient, paddingHorizontal: 20, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+  container: { flex: 1, backgroundColor: UI.bg, backgroundImage: UI.bgGradient, paddingHorizontal: 6, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
   headerRight: { flexDirection: 'row', gap: 10 },
   backBtn: { color: UI.dim, fontSize: 14, fontWeight: '600', letterSpacing: 0.5 },
   iconBtn: {
@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   },
   hardBadgeText: { color: UI.amethyst, fontSize: 9, fontWeight: '800', letterSpacing: 1.6 },
   playWrap: { flex: 1 },
-  playArea: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginTop: 8 },
+  playArea: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 4 },
   boardFrame: { borderWidth: 2, borderRadius: 14, padding: 4, backgroundColor: UI.frameFill, alignSelf: 'flex-start' },
   boardInner: { borderWidth: 1, borderRadius: 9, overflow: 'hidden' },
   side: { width: SIDE_WIDTH, gap: 6 },
@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
     borderColor: UI.goldFaint,
     backgroundColor: UI.panel,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     paddingVertical: 6,
   },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -942,17 +942,17 @@ const styles = StyleSheet.create({
   },
   goldBtnPressed: { transform: [{ translateY: 2 }], borderBottomWidth: 2, paddingBottom: 11 },
   goldBtnText: { color: '#2a1a05', fontSize: 15, fontWeight: '800', letterSpacing: 1 },
-  controls: { marginTop: 8, gap: 10 },
+  controls: { marginTop: 4, gap: 6 },
   controlRow: { flexDirection: 'row', gap: 10 },
   btn: {
     flex: 1,
     borderWidth: 1,
     borderBottomWidth: 4,
-    paddingTop: 13,
+    paddingTop: 7,
     paddingBottom: 11,
     borderRadius: 14,
     alignItems: 'center',
   },
   btnText: { fontSize: 16, fontWeight: '800' },
-  hint: { color: UI.faint, fontSize: 11, textAlign: 'center', marginTop: 8, marginBottom: 4 },
+  hint: { display: 'none', color: UI.faint, fontSize: 11, textAlign: 'center', marginTop: 8, marginBottom: 4 },
 });

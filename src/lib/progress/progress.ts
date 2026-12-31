@@ -19,7 +19,7 @@ const store = createProgressStore({
   now: () => new Date(),
   grant: (coins) => {
     addCoins(coins);
-    addGems(Math.ceil(coins / 10));
+    addGems(Math.ceil(coins / 3));
   }, // ödüller ortak cüzdana gider
   notify: pushNotice,
 });

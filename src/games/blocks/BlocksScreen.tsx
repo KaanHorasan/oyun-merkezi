@@ -45,7 +45,7 @@ export default function BlocksScreen({ onExit }: GameProps) {
   const [fx, setFx] = useState<{ id: number; cells: [number, number][] }>({ id: 0, cells: [] });
   const [earned, setEarned] = useState(0);
   const { width, height } = useWindowDimensions();
-  const cell = Math.floor(Math.max(24, Math.min(52, (width - 44) / SIZE, (height - 330) / SIZE)));
+  const cell = Math.floor(Math.max(24, Math.min(80, (width - 20) / SIZE, (height - 220) / 10.6)));
   const [game, setGame] = useState<State | null>(null);
   const [best, setBest] = useState(0);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -93,7 +93,7 @@ export default function BlocksScreen({ onExit }: GameProps) {
     // Silinen kareleri renkleriyle sakla (efekt için)
     const filled = withShape(game.board, game.tray[d.slot]!, d.r, d.c);
     setFx({ id: fx.id + 1, cells: [...fullLines(filled).cells].map((i) => [i, filled[i]]) });
-    const gems = Math.max(0, res.lines - 1);
+    const gems = res.lines > 1 ? res.lines * 2 : res.lines;
     setEarned(gems);
     if (gems) addGems(gems);
     if (res.lines) record('bl.lines', res.lines);
@@ -168,8 +168,9 @@ export default function BlocksScreen({ onExit }: GameProps) {
               );
             })}
             {fx.cells.map(([i, color]) => (
-              <ClearFx key={`${fx.id}-${i}`} anim={shop.anim} x={(i % SIZE) * cell} y={Math.floor(i / SIZE) * cell} size={cell}>
+              <ClearFx key={`${fx.id}-${i}`} anim={shop.anim} x={(i % SIZE) * cell} y={Math.floor(i / SIZE) * cell} size={cell} delay={shop.anim === 'fade' ? (i % SIZE) * 30 : 0}>
                 <Gem color={color} size={cell - 2} />
+                {shop.anim === 'fade' ? <View style={[styles.flash, { backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 4 }]} /> : null}
               </ClearFx>
             ))}
           </View>
@@ -179,7 +180,7 @@ export default function BlocksScreen({ onExit }: GameProps) {
           {pans.map((pan, i) => {
             const shape = game?.tray[i];
             return (
-              <View key={i} style={[styles.slot, { height: cell * 3 }]} {...pan.panHandlers}>
+              <View key={i} style={[styles.slot, { height: cell * 2.6 }]} {...pan.panHandlers}>
                 {shape && drag?.slot !== i ? <Piece shape={shape} size={Math.floor(cell * 0.5)} /> : null}
               </View>
             );
@@ -212,8 +213,8 @@ export default function BlocksScreen({ onExit }: GameProps) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: UI.bg },
-  root: { flex: 1, alignItems: 'center', paddingHorizontal: 16 },
-  header: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
+  root: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  header: { alignSelf: 'stretch', paddingHorizontal: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
   title: { color: UI.goldLight, fontSize: 22, fontWeight: '800' },
   link: { color: UI.dim, fontSize: 15, fontWeight: '600' },
   score: { color: UI.cream, fontSize: 40, fontWeight: '800' },

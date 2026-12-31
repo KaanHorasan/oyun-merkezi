@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Animated } from 'react-native';
 
-type Props = { anim: string; x: number; y: number; size: number; children: React.ReactNode };
+type Props = { anim: string; x: number; y: number; size: number; children: React.ReactNode; delay?: number };
 
 /** Silinen karenin yerinde oynayan tek seferlik efekt. */
-export default function ClearFx({ anim, x, y, size, children }: Props) {
+export default function ClearFx({ anim, x, y, size, children, delay = 0 }: Props) {
   const [t] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: 550, useNativeDriver: true }).start();
-  }, [t]);
+    Animated.timing(t, { toValue: 1, duration: 550, delay, useNativeDriver: true }).start();
+  }, [t, delay]);
   const range = (a: number, b: number) => t.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
   const turn = (deg: number) => t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${deg}deg`] });
   const box = { position: 'absolute', left: x, top: y, width: size, height: size, pointerEvents: 'none', opacity: range(1, 0) } as const;
@@ -24,6 +24,10 @@ export default function ClearFx({ anim, x, y, size, children }: Props) {
         ))}
       </>
     );
+  }
+  if (anim === 'fade') {
+    const at = (out: number[]) => t.interpolate({ inputRange: [0, 0.4, 1], outputRange: out });
+    return <Animated.View style={[box, { opacity: at([1, 1, 0]), transform: [{ scale: at([1, 1.25, 0.1]) }] }]}>{children}</Animated.View>;
   }
   const transform =
     anim === 'burst' ? [{ scale: range(1, 2) }]

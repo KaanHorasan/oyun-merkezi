@@ -10,7 +10,7 @@ export const ITEMS = [
   { id: 'saray', kind: 'theme', name: 'Saray', price: 0 },
   { id: 'okyanus', kind: 'theme', name: 'Okyanus', price: 50 },
   { id: 'orman', kind: 'theme', name: 'Orman', price: 90 },
-  { id: 'fade', kind: 'anim', name: 'Solma', price: 0 },
+  { id: 'fade', kind: 'anim', name: 'Parlama', price: 0 },
   { id: 'burst', kind: 'anim', name: 'Patlama', price: 60 },
   { id: 'spin', kind: 'anim', name: 'Kasırga', price: 100 },
   { id: 'glass', kind: 'skin', name: 'Cam', price: 100 },
