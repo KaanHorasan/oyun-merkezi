@@ -2,7 +2,7 @@
 export const SIZE = 8;
 
 export type Shape = { cells: [number, number][]; w: number; h: number; color: number };
-export type State = { board: number[]; tray: (Shape | null)[]; score: number; combo: number; over: boolean };
+export type State = { board: number[]; tray: (Shape | null)[]; score: number; combo: number; over: boolean; gems?: number };
 
 const PATTERNS = [
   '#', '##', '#/#', '###', '#/#/#', '####', '#/#/#/#', '#####', '#/#/#/#/#',

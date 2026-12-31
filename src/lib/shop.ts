@@ -63,7 +63,17 @@ export function useShop() {
   return useSyncExternalStore(subscribe, () => shop, () => START);
 }
 
-export const addGems = (n: number) => load().then(() => set({ ...shop, gems: shop.gems + n }));
+const gainListeners = new Set<(n: number) => void>();
+export const onGemGain = (l: (n: number) => void) => {
+  gainListeners.add(l);
+  return () => void gainListeners.delete(l);
+};
+
+export const addGems = (n: number) =>
+  load().then(() => {
+    set({ ...shop, gems: shop.gems + n });
+    gainListeners.forEach((l) => l(n));
+  });
 
 export const isOwned = (s: Shop, item: Item) => item.price === 0 || s.owned.includes(item.id);
 

@@ -1,8 +1,9 @@
+import { FloatText, useShake } from '../blocks/Juice';
 import { useShop, THEMES } from '@/lib/shop';
 import ClearFx from '../blocks/ClearFx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactElement } from 'react';
-import { AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, Animated } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
@@ -308,7 +309,8 @@ type FxKind = 'reveal' | 'cascade' | 'flag' | 'boom' | 'repair' | 'deny';
 export default function MinesweeperScreen({ onExit }: GameProps) {
   const shop = useShop();
   const theme = THEMES[shop.theme];
-  const [spark, setSpark] = useState({ id: 0, x: 0, y: 0 });
+  const [spark, setSpark] = useState({ id: 0, x: 0, y: 0, opened: 0 });
+  const [boardX, shakeBoard] = useShake();
   'use no memo'; // world mutable; her hamlede ver sayacıyla yeniden çizilir
   const [settings] = useSettings();
   const { coins } = useWallet();
@@ -494,10 +496,12 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
   const afterMove = (w: World, res: RevealResult) => {
     if (res.kind === 'mine' && res.hit) {
       fx('boom');
+      shakeBoard(14);
       const cost = repairCost(w, res.hit.x >> CHUNK_BITS, res.hit.y >> CHUNK_BITS);
       showToast(`💥 Bölge patladı! Onarmak için ${fmt(cost)} 🪙 gerekli`);
     } else if (res.kind === 'safe') {
       fx(res.opened >= 12 ? 'cascade' : 'reveal');
+      if (res.opened >= 12) shakeBoard(5);
     }
     if (res.kind === 'mine') record('ms.explosions', 1);
     if (res.opened > 0) {
@@ -544,6 +548,7 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
     const res = toggleFlag(w, x, y);
     if (res === 'boom') {
       fx('boom');
+      shakeBoard(14);
       record('ms.explosions', 1);
       const cost = repairCost(w, x >> CHUNK_BITS, y >> CHUNK_BITS);
       showToast(`💥 Yanlış bayrak! Orada mayın yoktu, bölge patladı. Onarım ${fmt(cost)} 🪙`);
@@ -572,8 +577,9 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
     if (st === REVEALED) afterMove(w, chord(w, x, y));
     else if (flagModeRef.current) doFlag(x, y);
     else if (st === HIDDEN) {
-      setSpark((f) => ({ id: f.id + 1, x: px, y: py }));
-      afterMove(w, reveal(w, x, y));
+      const res = reveal(w, x, y);
+      setSpark((f) => ({ id: f.id + 1, x: px, y: py, opened: res.kind === 'mine' ? 0 : res.opened }));
+      afterMove(w, res);
     }
   };
 
@@ -841,7 +847,11 @@ export default function MinesweeperScreen({ onExit }: GameProps) {
           onLayout={onViewportLayout}
           {...pan.panHandlers}
         >
-          <Board world={world} view={view} size={size} ver={ver} />
+          <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: boardX }] }]}>
+            <Board world={world} view={view} size={size} ver={ver} />
+          </Animated.View>
+          {spark.opened > 1 ? <FloatText key={`p${spark.id}`} x={spark.x} y={spark.y - 30} text={`+${spark.opened} kare`} /> : null}
+          {spark.opened >= 30 ? <FloatText key={`c${spark.id}`} x={size.w / 2} y={size.h / 3} text="Büyük açılış!" big /> : null}
           {spark.id > 0 && shop.anim !== 'fade' ? (
             <ClearFx key={spark.id} anim={shop.anim} x={spark.x - 20} y={spark.y - 20} size={40}>
               <View style={{ flex: 1, borderRadius: 8, borderWidth: 3, borderColor: theme?.accent ?? C.gold }} />

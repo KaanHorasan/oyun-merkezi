@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import BackgroundMusicHost from '@/components/BackgroundMusicHost';
+import GemToast from '@/components/GemToast';
 import NoticeHost from '@/components/NoticeHost';
 import { flushProgress } from '@/lib/progress/progress';
 import { flushWallet } from '@/lib/wallet';
@@ -35,6 +36,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false }} />
       <NoticeHost />
+      <GemToast />
       <BackgroundMusicHost />
     </>
   );

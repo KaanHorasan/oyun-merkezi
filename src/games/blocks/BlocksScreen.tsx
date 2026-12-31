@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
-import { PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SettingsPanel from '@/components/SettingsPanel';
@@ -14,6 +14,8 @@ import { GemCell } from '../tetris/GemCell';
 import { UI } from '../tetris/theme';
 import type { GameProps } from '../types';
 import ClearFx from './ClearFx';
+import GameOverStats from './GameOverStats';
+import { FloatText, Pop, useShake } from './Juice';
 import { canPlace, fullLines, newGame, place, SIZE, withShape } from './logic';
 import type { Shape, State } from './logic';
 
@@ -42,7 +44,10 @@ export default function BlocksScreen({ onExit }: GameProps) {
   const [settings] = useSettings();
   const shop = useShop();
   const theme = THEMES[shop.theme];
-  const [fx, setFx] = useState<{ id: number; cells: [number, number][] }>({ id: 0, cells: [] });
+  const [fx, setFx] = useState<{ id: number; cells: [number, number][]; placed: number[]; text: string; call: string; x: number; y: number }>({
+    id: 0, cells: [], placed: [], text: '', call: '', x: 0, y: 0,
+  });
+  const [shakeX, shake] = useShake();
   const [earned, setEarned] = useState(0);
   const { width, height } = useWindowDimensions();
   const cell = Math.floor(Math.max(24, Math.min(80, (width - 20) / SIZE, (height - 220) / 10.6)));
@@ -89,13 +94,24 @@ export default function BlocksScreen({ onExit }: GameProps) {
     if (!d || !game) return;
     const res = place(game, d.slot, d.r, d.c);
     if (!res) return;
-    update(res.state);
     // Silinen kareleri renkleriyle sakla (efekt için)
-    const filled = withShape(game.board, game.tray[d.slot]!, d.r, d.c);
-    setFx({ id: fx.id + 1, cells: [...fullLines(filled).cells].map((i) => [i, filled[i]]) });
+    const shape = game.tray[d.slot]!;
+    const filled = withShape(game.board, shape, d.r, d.c);
+    const { combo } = res.state;
+    setFx({
+      id: fx.id + 1,
+      cells: [...fullLines(filled).cells].map((i) => [i, filled[i]]),
+      placed: shape.cells.map(([r, c]) => (d.r + r) * SIZE + d.c + c),
+      text: `+${res.state.score - game.score}`,
+      call: !res.lines ? '' : combo > 1 ? `Kombo x${combo}!` : res.lines > 1 ? `${res.lines} çizgi birden!` : '',
+      x: (d.c + shape.w / 2) * cell,
+      y: (d.r + shape.h / 2) * cell,
+    });
+    if (res.lines > 1 || (res.lines && combo > 2)) shake(Math.min(14, 4 + res.lines * 3));
     const gems = res.lines > 1 ? res.lines * 2 : res.lines;
     setEarned(gems);
     if (gems) addGems(gems);
+    update({ ...res.state, gems: (game.gems ?? 0) + gems });
     if (res.lines) record('bl.lines', res.lines);
     record('bl.bestScore', res.state.score);
     if (res.state.over) record('bl.games', 1);
@@ -156,13 +172,21 @@ export default function BlocksScreen({ onExit }: GameProps) {
           {game && game.combo > 1 ? `  Kombo x${game.combo}` : ''}
         </Text>
 
-        <View style={[styles.frame, theme && { backgroundColor: theme.board, borderColor: theme.accent }]}>
+        <Animated.View style={[styles.frame, theme && { backgroundColor: theme.board, borderColor: theme.accent }, { transform: [{ translateX: shakeX }] }]}>
           <View ref={boardRef} collapsable={false} style={{ width: cell * SIZE, height: cell * SIZE, flexDirection: 'row', flexWrap: 'wrap' }}>
             {game?.board.map((v, i) => {
               const color = preview ? preview[i] : v;
               return (
                 <View key={i} style={[{ width: cell, height: cell }, styles.cell, preview && !v && color ? { opacity: 0.55 } : null]}>
-                  {color ? <Gem color={color} size={cell - 2} /> : null}
+                  {color ? (
+                    fx.placed.includes(i) ? (
+                      <Pop key={fx.id}>
+                        <Gem color={color} size={cell - 2} />
+                      </Pop>
+                    ) : (
+                      <Gem color={color} size={cell - 2} />
+                    )
+                  ) : null}
                   {clearing?.has(i) ? <View style={styles.flash} /> : null}
                 </View>
               );
@@ -173,8 +197,10 @@ export default function BlocksScreen({ onExit }: GameProps) {
                 {shop.anim === 'fade' ? <View style={[styles.flash, { backgroundColor: 'rgba(255,255,255,0.75)', borderRadius: 4 }]} /> : null}
               </ClearFx>
             ))}
+            {fx.text ? <FloatText key={`p${fx.id}`} x={fx.x} y={fx.y} text={fx.text} /> : null}
+            {fx.call ? <FloatText key={`c${fx.id}`} x={cell * 4} y={cell * 3} text={fx.call} big /> : null}
           </View>
-        </View>
+        </Animated.View>
 
         <View style={styles.tray}>
           {pans.map((pan, i) => {
@@ -197,7 +223,11 @@ export default function BlocksScreen({ onExit }: GameProps) {
           <View style={styles.overlay}>
             <Text style={styles.title}>Yer kalmadı</Text>
             <Text style={styles.score}>{game.score}</Text>
-            <Pressable style={styles.button} onPress={() => update(newGame())}>
+            <GameOverStats game="blocks" score={game.score} best={best} gems={game.gems ?? 0} />
+            <Pressable style={styles.button} onPress={() => {
+              setFx({ ...fx, cells: [], placed: [], text: '', call: '' });
+              update(newGame());
+            }}>
               <Text style={styles.buttonText}>Tekrar oyna</Text>
             </Pressable>
             <Pressable onPress={onExit}>

@@ -1,3 +1,5 @@
+import GameOverStats from '../blocks/GameOverStats';
+import { FloatText } from '../blocks/Juice';
 import { addGems, THEMES, useShop } from '@/lib/shop';
 import ClearFx from '../blocks/ClearFx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -482,11 +484,27 @@ export default function TetrisScreen({ onExit }: GameProps) {
   const shop = useShop();
   const theme = THEMES[shop.theme];
   const event = game?.event ?? null;
+  const [pop, setPop] = useState({ id: 0, text: '' });
+  const [runGems, setRunGems] = useState(0);
+  const prevScore = useRef<number | null>(null);
+  const liveScore = game?.score;
+  useEffect(() => {
+    if (liveScore === undefined) return;
+    const gain = liveScore - (prevScore.current ?? liveScore);
+    prevScore.current = liveScore;
+    if (liveScore === 0) setRunGems(0);
+    // Küçük düşürme puanları yazı çıkarmasın
+    if (gain >= 40) setPop((p) => ({ id: p.id + 1, text: `+${gain}` }));
+  }, [liveScore]);
   useEffect(() => {
     if (!event) return;
     const { sound, sfxVolume, vibration, effects } = settingsRef.current;
     const plan = planEffects(event, levelRef.current);
-    if (event.rows.length) addGems(event.rows.length + (event.kind === 'tetris' ? 4 : 0));
+    if (event.rows.length) {
+      const gems = event.rows.length + (event.kind === 'tetris' ? 4 : 0);
+      addGems(gems);
+      setRunGems((n) => n + gems);
+    }
 
     if (sound) {
       // Sade bir hızlı düşürmede "kilit" sesi yerine ağır düşme vuruşu çalar (plan.sounds içinde)
@@ -760,6 +778,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
                     <BoardRow key={r} line={line} cell={cell} withGlow={settings.effects} />
                   ))}
                   <EffectsLayer burst={burst} cell={cell} />
+                  {pop.text ? <FloatText key={pop.id} x={cell * 5} y={cell * 12} text={pop.text} /> : null}
                   {shop.anim !== 'fade' &&
                     event?.rows.flatMap((r) =>
                       Array.from({ length: COLS }, (_, c) => (
@@ -778,6 +797,7 @@ export default function TetrisScreen({ onExit }: GameProps) {
                         <View style={styles.dividerLine} />
                       </View>
                       <Text style={styles.overlayText}>Skor {game.score}</Text>
+                      <GameOverStats game="tetris" score={game.score} best={best} gems={runGems} />
                       {newRecord && <Text style={styles.record}>◆ Yeni rekor ◆</Text>}
                       <Pressable style={({ pressed }) => [styles.goldBtn, pressed && styles.goldBtnPressed]} onPress={restart}>
                         <Text style={styles.goldBtnText}>Tekrar oyna</Text>
